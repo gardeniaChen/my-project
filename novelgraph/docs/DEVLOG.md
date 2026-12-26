@@ -10,6 +10,22 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 07:45:58 +08:00 · `f7d17ed8`
+- **提交**：feat(novelgraph): 配置导入导出 + 类型改名迁移
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/io/config-io.ts`（新增）
+  - `novelgraph/src/io/type-rename.ts`（新增）
+  - `novelgraph/src/main.ts`（修改）
+  - `novelgraph/src/ui/json-file-suggest.ts`（新增）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/ui/text-prompt.ts`（新增）
+
 ## 2026-12-27 07:41:51 +08:00 · `9babcff6`
 - **提交**：feat(novelgraph): 面板内编辑节点属性 + 入向关系可编辑
 - **改动**：
