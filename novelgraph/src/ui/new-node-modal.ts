@@ -1,18 +1,14 @@
 import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import type NovelGraphPlugin from "../main";
-import { NODE_TYPE_LABEL, NovelGraphSettings } from "../types";
+import {
+  defaultNodeTypeId,
+  NodeTypeDef,
+  nodeTypeDir,
+  visibleNodeTypes,
+} from "../types";
 
-function folderForType(settings: NovelGraphSettings, type: string): string {
-  switch (type) {
-    case "faction":
-      return settings.factionFolder;
-    case "location":
-      return settings.locationFolder;
-    case "event":
-      return settings.eventFolder;
-    default:
-      return settings.characterFolder;
-  }
+function folderForType(types: NodeTypeDef[], type: string): string {
+  return nodeTypeDir(types, type);
 }
 
 function buildTemplate(name: string, type: string): string {
@@ -37,7 +33,7 @@ function buildTemplate(name: string, type: string): string {
 export class NewNodeModal extends Modal {
   plugin: NovelGraphPlugin;
   private name = "";
-  private type = "character";
+  private type = "";
 
   constructor(app: App, plugin: NovelGraphPlugin) {
     super(app);
@@ -58,9 +54,13 @@ export class NewNodeModal extends Modal {
       };
     });
 
+    if (!this.type) {
+      this.type = defaultNodeTypeId(this.plugin.settings.nodeTypes);
+    }
+
     new Setting(contentEl).setName("类型").addDropdown((dropdown) => {
-      Object.entries(NODE_TYPE_LABEL).forEach(([value, label]) => {
-        dropdown.addOption(value, label);
+      visibleNodeTypes(this.plugin.settings.nodeTypes).forEach((t) => {
+        dropdown.addOption(t.id, t.label);
       });
       dropdown.setValue(this.type).onChange((value) => (this.type = value));
     });
@@ -80,7 +80,7 @@ export class NewNodeModal extends Modal {
       return;
     }
 
-    const folder = folderForType(this.plugin.settings, this.type);
+    const folder = folderForType(this.plugin.settings.nodeTypes, this.type);
     if (!folder) {
       new Notice("请先在设置中配置该类型的目录");
       return;

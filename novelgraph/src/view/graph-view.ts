@@ -3,10 +3,11 @@ import cytoscape, { Core, ElementDefinition } from "cytoscape";
 import type NovelGraphPlugin from "../main";
 import {
   GraphData,
-  NODE_TYPE_COLOR,
-  NODE_TYPE_LABEL,
   NovelNode,
+  nodeTypeColor,
+  nodeTypeLabel,
   VIEW_TYPE_NOVEL_GRAPH,
+  visibleNodeTypes,
 } from "../types";
 import {
   getRelationLabel,
@@ -51,10 +52,10 @@ export class NovelGraphView extends ItemView {
 
     const toolbar = root.createDiv({ cls: "novelgraph-toolbar" });
 
-    // 节点类型筛选
+    // 节点类型筛选：顺序与内容由类型注册表决定
     const typeSelect = toolbar.createEl("select", { cls: "dropdown" });
     typeSelect.createEl("option", { value: "all", text: "全部类型" });
-    Object.entries(NODE_TYPE_LABEL).forEach(([value, label]) => {
+    visibleNodeTypes(this.plugin.settings.nodeTypes).forEach(({ id: value, label }) => {
       typeSelect.createEl("option", { value, text: label });
     });
     typeSelect.onchange = () => {
@@ -189,7 +190,7 @@ export class NovelGraphView extends ItemView {
           id: node.id,
           label: node.name,
           type: node.type,
-          color: NODE_TYPE_COLOR[node.type] ?? "#8a8a8a",
+          color: nodeTypeColor(this.plugin.settings.nodeTypes, node.type),
           status: node.status ?? "",
         },
         position: saved ? { x: saved.x, y: saved.y } : undefined,
@@ -241,18 +242,13 @@ export class NovelGraphView extends ItemView {
             "border-color": "#ffcc4d",
           },
         },
-        {
-          selector: "node[type = 'faction']",
-          style: { shape: "round-rectangle", width: 34, height: 26 },
-        },
-        {
-          selector: "node[type = 'location']",
-          style: { shape: "diamond", width: 30, height: 30 },
-        },
-        {
-          selector: "node[type = 'event']",
-          style: { shape: "triangle", width: 28, height: 28 },
-        },
+        // 非圆形类型按注册表配置渲染形状，内置与自定义类型走同一套规则
+        ...visibleNodeTypes(this.plugin.settings.nodeTypes)
+          .filter((t) => t.shape !== "ellipse")
+          .map((t) => ({
+            selector: `node[type = '${t.id}']`,
+            style: { shape: t.shape, width: 34, height: 28 },
+          })),
         {
           selector: "edge",
           style: {
@@ -279,7 +275,7 @@ export class NovelGraphView extends ItemView {
           selector: "edge[reverse = 'yes']",
           style: { opacity: 0.35 },
         },
-      ],
+      ] as any,
       layout: this.buildLayoutOption(visibleNodes),
     });
 
@@ -342,7 +338,7 @@ export class NovelGraphView extends ItemView {
     const title = el.createDiv({ cls: "novelgraph-detail-title" });
     title.createSpan({ text: node.name, cls: "novelgraph-detail-name" });
     title.createSpan({
-      text: NODE_TYPE_LABEL[node.type] ?? node.type,
+      text: nodeTypeLabel(this.plugin.settings.nodeTypes, node.type),
       cls: "novelgraph-badge",
     });
 

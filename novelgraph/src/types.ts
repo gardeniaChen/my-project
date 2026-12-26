@@ -2,29 +2,130 @@
  * NovelGraph 数据模型
  *
  * 设计原则：
- * 1. 一个实体（人物/势力/地点/事件）对应一个 Markdown 文件；
+ * 1. 一个实体（人物/势力/地点/事件/自定义类型）对应一个 Markdown 文件；
  * 2. 关系是有向边，同一个人可以同时是别人的子女与父母；
  * 3. 关系可以带时间区间，用于表达“前期是朋友，后期变成敌人”；
- * 4. 节点坐标等纯界面数据不写进 Markdown。
+ * 4. 节点坐标、类型配置等纯界面数据不写进 Markdown。
+ *
+ * v0.3.0：节点类型从代码常量改为注册表（NodeTypeDef[]），
+ * 内置四类作为默认项，用户可增删改与单独隐藏。
  */
 
-export type NodeType = "character" | "faction" | "location" | "event";
+/** 节点形状，只取 Cytoscape 内置且渲染稳定的几种 */
+export const NODE_SHAPES = [
+  "ellipse",
+  "round-rectangle",
+  "diamond",
+  "triangle",
+  "hexagon",
+  "octagon",
+] as const;
 
-export const NODE_TYPES: NodeType[] = ["character", "faction", "location", "event"];
+export type NodeShape = (typeof NODE_SHAPES)[number];
 
-export const NODE_TYPE_LABEL: Record<string, string> = {
-  character: "人物",
-  faction: "势力",
-  location: "地点",
-  event: "事件",
+export const NODE_SHAPE_LABEL: Record<NodeShape, string> = {
+  ellipse: "圆形",
+  "round-rectangle": "圆角矩形",
+  diamond: "菱形",
+  triangle: "三角形",
+  hexagon: "六边形",
+  octagon: "八边形",
 };
 
-export const NODE_TYPE_COLOR: Record<string, string> = {
-  character: "#4c8bf5",
-  faction: "#e0a13a",
-  location: "#3aa86b",
-  event: "#a56bd4",
-};
+/** 节点类型注册表项 */
+export interface NodeTypeDef {
+  /** 写入 Frontmatter 的 type 值。创建后不可修改，否则历史数据会失联 */
+  id: string;
+  /** 界面上显示的名字 */
+  label: string;
+  /** 该类笔记所在目录（仓库相对路径），留空表示不扫描 */
+  dir: string;
+  /** 节点颜色，十六进制 */
+  color: string;
+  shape: NodeShape;
+  /** 类型默认权重 0~100，v0.4.0 起参与布局引力计算 */
+  weight: number;
+  /** 隐藏后不扫描、不渲染，文件保留 */
+  hidden: boolean;
+  /** 内置类型不可删除，只能隐藏 */
+  builtin: boolean;
+}
+
+/** 内置四类。旧版写死在代码里的常量即为这组默认值 */
+export const DEFAULT_NODE_TYPES: NodeTypeDef[] = [
+  {
+    id: "character",
+    label: "人物",
+    dir: "小说/人物",
+    color: "#4c8bf5",
+    shape: "ellipse",
+    weight: 50,
+    hidden: false,
+    builtin: true,
+  },
+  {
+    id: "faction",
+    label: "势力",
+    dir: "小说/势力",
+    color: "#e0a13a",
+    shape: "round-rectangle",
+    weight: 50,
+    hidden: false,
+    builtin: true,
+  },
+  {
+    id: "location",
+    label: "地点",
+    dir: "小说/地点",
+    color: "#3aa86b",
+    shape: "diamond",
+    weight: 50,
+    hidden: false,
+    builtin: true,
+  },
+  {
+    id: "event",
+    label: "事件",
+    dir: "小说/事件",
+    color: "#a56bd4",
+    shape: "triangle",
+    weight: 50,
+    hidden: false,
+    builtin: true,
+  },
+];
+
+/** 兼容旧代码：type 现在只是字符串，取值来自注册表 */
+export type NodeType = string;
+
+export function visibleNodeTypes(types: NodeTypeDef[]): NodeTypeDef[] {
+  return (types ?? []).filter((t) => !t.hidden);
+}
+
+export function findNodeType(types: NodeTypeDef[], id: string): NodeTypeDef | undefined {
+  return (types ?? []).find((t) => t.id === id);
+}
+
+export function nodeTypeLabel(types: NodeTypeDef[], id: string): string {
+  return findNodeType(types, id)?.label ?? id;
+}
+
+export function nodeTypeColor(types: NodeTypeDef[], id: string): string {
+  return findNodeType(types, id)?.color ?? "#8a8a8a";
+}
+
+export function nodeTypeShape(types: NodeTypeDef[], id: string): NodeShape {
+  return findNodeType(types, id)?.shape ?? "ellipse";
+}
+
+export function nodeTypeDir(types: NodeTypeDef[], id: string): string {
+  return findNodeType(types, id)?.dir ?? "";
+}
+
+/** 新建节点时的默认类型：第一个未隐藏的类型 */
+export function defaultNodeTypeId(types: NodeTypeDef[]): string {
+  return visibleNodeTypes(types)[0]?.id ?? DEFAULT_NODE_TYPES[0].id;
+}
 
 /** Frontmatter 中 relations 数组的单项 */
 export interface Relation {
@@ -91,17 +192,10 @@ export interface GraphIssue {
 }
 
 export interface NovelGraphSettings {
-  /** 人物目录 */
-  characterFolder: string;
-  /** 势力目录 */
-  factionFolder: string;
-  /** 地点目录 */
-  locationFolder: string;
-  /** 事件目录 */
-  eventFolder: string;
+  /** 节点类型注册表（含内置四类） */
+  nodeTypes: NodeTypeDef[];
   /** 是否自动补全反向关系 */
   autoReverse: boolean;
-  /** 默认布局 */
   defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
   /** 节点默认是否显示别名 */
   showAlias: boolean;
@@ -114,10 +208,7 @@ export interface NovelGraphSettings {
 }
 
 export const DEFAULT_SETTINGS: NovelGraphSettings = {
-  characterFolder: "小说/人物",
-  factionFolder: "小说/势力",
-  locationFolder: "小说/地点",
-  eventFolder: "小说/事件",
+  nodeTypes: DEFAULT_NODE_TYPES.map((t) => ({ ...t })),
   autoReverse: true,
   defaultLayout: "cose",
   showAlias: false,
@@ -125,5 +216,51 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   exportFolder: "小说/导出",
   persistLayout: true,
 };
+
+/**
+ * 迁移旧版设置：v0.2.x 的四个目录字段合并进 nodeTypes。
+ * 旧字段读完后从对象上删除，避免下次保存又写回去。
+ */
+export function migrateSettings(
+  settings: NovelGraphSettings,
+  raw: Record<string, unknown> | undefined
+): NovelGraphSettings {
+  const next: NovelGraphSettings = {
+    ...settings,
+    nodeTypes: Array.isArray(settings.nodeTypes) && settings.nodeTypes.length
+      ? settings.nodeTypes.map((t) => ({ ...t }))
+      : DEFAULT_NODE_TYPES.map((t) => ({ ...t })),
+  };
+
+  if (!raw) return next;
+
+  const legacyDirs: Record<string, string | undefined> = {
+    character: raw.characterFolder as string | undefined,
+    faction: raw.factionFolder as string | undefined,
+    location: raw.locationFolder as string | undefined,
+    event: raw.eventFolder as string | undefined,
+  };
+
+  next.nodeTypes = next.nodeTypes.map((t) =>
+    legacyDirs[t.id] !== undefined ? { ...t, dir: legacyDirs[t.id] as string } : t
+  );
+
+  // 补上旧版本存在、但新配置里缺失的内置类型（例如用户曾在旧版本升级过）
+  for (const def of DEFAULT_NODE_TYPES) {
+    if (!next.nodeTypes.some((t) => t.id === def.id)) {
+      next.nodeTypes.push({
+        ...def,
+        dir: legacyDirs[def.id] !== undefined ? (legacyDirs[def.id] as string) : def.dir,
+      });
+    }
+  }
+
+  delete (next as unknown as Record<string, unknown>).characterFolder;
+  delete (next as unknown as Record<string, unknown>).factionFolder;
+  delete (next as unknown as Record<string, unknown>).locationFolder;
+  delete (next as unknown as Record<string, unknown>).eventFolder;
+
+  return next;
+}
 
 export const VIEW_TYPE_NOVEL_GRAPH = "novelgraph-view";

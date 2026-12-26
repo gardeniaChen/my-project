@@ -1,6 +1,13 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import type NovelGraphPlugin from "../main";
-import { DEFAULT_SETTINGS, NovelGraphSettings } from "../types";
+import {
+  DEFAULT_SETTINGS,
+  NODE_SHAPE_LABEL,
+  NODE_SHAPES,
+  NodeShape,
+  NovelGraphSettings,
+} from "../types";
+import { NewTypeModal } from "./new-type-modal";
 
 export class NovelGraphSettingTab extends PluginSettingTab {
   plugin: NovelGraphPlugin;
@@ -38,11 +45,9 @@ export class NovelGraphSettingTab extends PluginSettingTab {
         );
     };
 
-    folderSetting("人物目录", "type: character 的笔记目录，新建人物默认写入这里", "characterFolder");
-    folderSetting("势力目录", "type: faction 的笔记目录", "factionFolder");
-    folderSetting("地点目录", "type: location 的笔记目录", "locationFolder");
-    folderSetting("事件目录", "type: event 的笔记目录", "eventFolder");
     folderSetting("导出目录", "JSON 导出的目标文件夹", "exportFolder");
+
+    this.renderNodeTypes(containerEl);
 
     new Setting(containerEl)
       .setName("自动补全反向关系")
@@ -104,7 +109,7 @@ export class NovelGraphSettingTab extends PluginSettingTab {
         })
       );
 
-    containerEl.createEl("h3", { text: "Frontmatter 示例" });
+    containerEl.createEl("h3", { text: "Frontmatter 字符说明" });
     containerEl.createEl("pre", {
       text: `---
 type: character
@@ -122,5 +127,93 @@ relations:
     from: "元启五年"
 ---`,
     });
+  }
+
+  /** 节点类型注册表管理区：显示名 / 目录 / 颜色 / 形状 / 显示隐藏 / 删除 */
+  private renderNodeTypes(containerEl: HTMLElement): void {
+    containerEl.createEl("h3", { text: "节点类型" });
+    containerEl.createEl("p", {
+      text:
+        "type 是写进 Frontmatter 的稳定标识，创建后不可修改；内置类型只能隐藏不能删除。" +
+        "隐藏的类型不扫描、不进图，但笔记文件会原样保留。",
+      cls: "setting-item-description",
+    });
+
+    this.plugin.settings.nodeTypes.forEach((type) => {
+      const setting = new Setting(containerEl)
+        .setName(`${type.label}　·　type: ${type.id}${type.builtin ? "（内置）" : ""}`)
+        .addText((text) =>
+          text
+            .setPlaceholder("显示名")
+            .setValue(type.label)
+            .onChange(async (value) => {
+              type.label = value.trim() || type.id;
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        )
+        .addText((text) =>
+          text
+            .setPlaceholder("目录，例如 小说/人物")
+            .setValue(type.dir)
+            .onChange(async (value) => {
+              type.dir = value.trim().replace(/^\/+|\/+$/g, "");
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        )
+        .addColorPicker((picker) =>
+          picker.setValue(type.color).onChange(async (value) => {
+            type.color = value;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          })
+        )
+        .addDropdown((dropdown) => {
+          NODE_SHAPES.forEach((shape) => dropdown.addOption(shape, NODE_SHAPE_LABEL[shape]));
+          dropdown.setValue(type.shape).onChange(async (value) => {
+            type.shape = value as NodeShape;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          });
+        })
+        .addToggle((toggle) =>
+          toggle
+            .setTooltip("显示 / 隐藏该类节点")
+            .setValue(!type.hidden)
+            .onChange(async (value) => {
+              type.hidden = !value;
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        );
+
+      setting.addExtraButton((button) =>
+        button
+          .setIcon("trash")
+          .setTooltip(type.builtin ? "内置类型不可删除，请用左侧开关隐藏" : "删除该类型")
+          .setDisabled(type.builtin)
+          .onClick(async () => {
+            this.plugin.settings.nodeTypes = this.plugin.settings.nodeTypes.filter(
+              (t) => t.id !== type.id
+            );
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+            this.display();
+          })
+      );
+
+      if (type.hidden) setting.settingEl.addClass("novelgraph-type-hidden");
+    });
+
+    new Setting(containerEl)
+      .setName("添加节点类型")
+      .setDesc("自定义 type 值、目录、颜色与形状，与内置类型同等对待")
+      .addButton((button) =>
+        button
+          .setButtonText("添加")
+          .setCta()
+          .onClick(() => new NewTypeModal(this.app, this.plugin, () => this.display()).open())
+      );
   }
 }

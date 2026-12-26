@@ -1,5 +1,6 @@
 import { App, TFile } from "obsidian";
 import {
+  findNodeType,
   GraphData,
   GraphIssue,
   NovelEdge,
@@ -50,12 +51,8 @@ export function resolveTarget(
 
 /** 收集所有候选文件 */
 export function collectFiles(app: App, settings: NovelGraphSettings): TFile[] {
-  const folders = [
-    settings.characterFolder,
-    settings.factionFolder,
-    settings.locationFolder,
-    settings.eventFolder,
-  ].filter(Boolean);
+  // 隐藏类型也参与目录收集：隐藏只是不渲染，同目录下可能还有可见类型
+  const folders = settings.nodeTypes.map((t) => t.dir).filter(Boolean);
 
   const files: TFile[] = [];
   for (const file of app.vault.getMarkdownFiles()) {
@@ -73,6 +70,19 @@ export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
   for (const file of files) {
     const node = parseNode(app, file);
     if (!node) continue;
+
+    // 类型注册表：隐藏的类型不进图；未注册的类型归入「未分类」并提示
+    const typeDef = findNodeType(settings.nodeTypes, node.type);
+    if (typeDef?.hidden) continue;
+    if (!typeDef) {
+      issues.push({
+        level: "info",
+        message: `未注册的节点类型：${node.type}（按未分类渲染）`,
+        path: node.path,
+        nodeId: node.id,
+      });
+    }
+
     if (nodes.has(node.id)) {
       issues.push({
         level: "warning",

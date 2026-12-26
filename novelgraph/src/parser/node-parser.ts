@@ -1,8 +1,7 @@
 import { App, TFile, normalizePath } from "obsidian";
 import {
-  NodeType,
+  DEFAULT_NODE_TYPES,
   NovelNode,
-  NODE_TYPES,
   Relation,
 } from "../types";
 
@@ -80,7 +79,11 @@ export function isGraphFile(app: App, file: TFile, folders: string[]): boolean {
   if (inFolder) return true;
 
   const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter;
-  if (frontmatter && frontmatter.type && NODE_TYPES.includes(frontmatter.type as NodeType)) {
+  if (
+    frontmatter &&
+    typeof frontmatter.type === "string" &&
+    DEFAULT_NODE_TYPES.some((t) => t.id === String(frontmatter.type).trim())
+  ) {
     return true;
   }
   return Array.isArray(frontmatter?.relations) && frontmatter.relations.length > 0;
@@ -93,11 +96,12 @@ export function parseNode(app: App, file: TFile): NovelNode | null {
   const basename = file.basename;
   const pathWithoutExt = file.path.replace(/\.md$/i, "");
 
-  let type: string = (frontmatter?.type as string) ?? "character";
-  if (!NODE_TYPES.includes(type as NodeType)) {
-    // 未知类型保留原值，但图谱上用默认颜色
-    type = String(type);
-  }
+  // 类型取值来自插件内的类型注册表；缺失或空白时落到第一个内置类型
+  const rawType = frontmatter?.type;
+  const type =
+    rawType != null && String(rawType).trim()
+      ? String(rawType).trim()
+      : DEFAULT_NODE_TYPES[0].id;
 
   const name =
     (frontmatter?.name as string) ??

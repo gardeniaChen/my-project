@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_SETTINGS,
   GraphData,
+  migrateSettings,
   NovelGraphSettings,
   VIEW_TYPE_NOVEL_GRAPH,
 } from "./types";
@@ -20,16 +21,6 @@ import { NewNodeModal } from "./ui/new-node-modal";
 
 /** 更新检查的仓库地址，与 manifest.authorUrl 保持一致 */
 const UPDATE_REPO = "gardeniaChen/my-project";
-
-interface LayoutPoint {
-  x: number;
-  y: number;
-}
-
-interface NovelGraphData {
-  settings: NovelGraphSettings;
-  layout: Record<string, LayoutPoint>;
-}
 
 /** 比较两个版本号，返回 1 表示 a 新、-1 表示 b 新、0 表示相等 */
 export function compareVersions(a: string, b: string): number {
@@ -43,6 +34,16 @@ export function compareVersions(a: string, b: string): number {
     if (va < vb) return -1;
   }
   return 0;
+}
+
+interface LayoutPoint {
+  x: number;
+  y: number;
+}
+
+interface NovelGraphData {
+  settings: NovelGraphSettings;
+  layout: Record<string, LayoutPoint>;
 }
 
 export default class NovelGraphPlugin extends Plugin {
@@ -180,10 +181,36 @@ export default class NovelGraphPlugin extends Plugin {
       await this.app.vault.createFolder(folder).catch(() => undefined);
     }
 
-    const stamp = this.timestamp();
+    const stamp = new Date()
+      .toISOString()
+      .slice(0, 19)
+      .replace(/[:T]/g, "-");
     const path = normalizePath(`${folder}/novelgraph-${stamp}.json`);
     await this.app.vault.create(path, JSON.stringify(payload, null, 2));
     new Notice(`已导出：${path}`);
+  }
+
+  /** 在通知里汇总校验结果 */
+  reportIssues(): void {
+    const data = this.getGraph();
+    const stats = summarizeGraph(data);
+
+    if (data.issues.length === 0) {
+      new Notice(
+        `校验通过：${stats.nodeCount} 个节点，${stats.edgeCount} 条关系，未发现问题。`
+      );
+      return;
+    }
+
+    const warnings = data.issues.filter((issue) => issue.level !== "info");
+    const shown = (warnings.length ? warnings : data.issues).slice(0, 8);
+    const noise = warnings.length ? warnings.length : data.issues.length;
+    const head = `共 ${noise} 条问题：`;
+    new Notice(
+      head + "\n" + shown.map((issue) => `· ${issue.message}`).join("\n"),
+      8000
+    );
+    console.log("[NovelGraph] 校验结果", data.issues);
   }
 
   /** 导出可直接粘进设定集的 Markdown 关系表 */
@@ -220,29 +247,6 @@ export default class NovelGraphPlugin extends Plugin {
     const path = normalizePath(`${folder}/关系表-${this.timestamp()}.md`);
     await this.app.vault.create(path, md);
     new Notice(`已导出关系表：${path}`);
-  }
-
-  /** 在通知里汇总校验结果 */
-  reportIssues(): void {
-    const data = this.getGraph();
-    const stats = summarizeGraph(data);
-
-    if (data.issues.length === 0) {
-      new Notice(
-        `校验通过：${stats.nodeCount} 个节点，${stats.edgeCount} 条关系，未发现问题。`
-      );
-      return;
-    }
-
-    const warnings = data.issues.filter((issue) => issue.level !== "info");
-    const shown = (warnings.length ? warnings : data.issues).slice(0, 8);
-    const noise = warnings.length ? warnings.length : data.issues.length;
-    const head = `共 ${noise} 条问题：`;
-    new Notice(
-      head + "\n" + shown.map((issue) => `· ${issue.message}`).join("\n"),
-      8000
-    );
-    console.log("[NovelGraph] 校验结果", data.issues);
   }
 
   /**
@@ -292,6 +296,12 @@ export default class NovelGraphPlugin extends Plugin {
     }
   }
 
+  private timestamp(): string {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  }
+
   scheduleSaveLayout(): void {
     if (this.saveLayoutTimer !== null) window.clearTimeout(this.saveLayoutTimer);
     this.saveLayoutTimer = window.setTimeout(() => {
@@ -302,7 +312,13 @@ export default class NovelGraphPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<NovelGraphData> | null;
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded?.settings ?? {});
+    const merged = Object.assign({}, DEFAULT_SETTINGS, loaded?.settings ?? {});
+    // v0.3.0 迁移：旧版的 characterFolder / factionFolder 等四个字段合并进 nodeTypes。
+    // 旧字段在迁移后从对象上删除，下次 saveSettings 时自然从 data.json 消失。
+    this.settings = migrateSettings(
+      merged as NovelGraphSettings,
+      (loaded?.settings ?? {}) as Record<string, unknown>
+    );
     this.layout = loaded?.layout ?? {};
   }
 
@@ -321,11 +337,5 @@ export default class NovelGraphPlugin extends Plugin {
       layout: this.layout,
     };
     await this.saveData(payload);
-  }
-
-  private timestamp(): string {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, "0");
-    return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   }
 }

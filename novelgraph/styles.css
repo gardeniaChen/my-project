@@ -155,3 +155,13 @@
     border-top: 1px solid var(--background-modifier-border);
   }
 }
+
+/* 设置面板：被隐藏的节点类型整行降低存在感 */
+.novelgraph-type-hidden .setting-item-name {
+  opacity: 0.55;
+}
+.novelgraph-type-hidden .setting-item-name::after {
+  content: " （已隐藏）";
+  font-size: 0.8em;
+  opacity: 0.8;
+}
