@@ -1,0 +1,53 @@
+name: 功能建议
+description: 提出新功能、新应用或改进
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: app
+    attributes:
+      label: 相关应用
+      options:
+        - novelgraph
+        - obsidian-baidu-sync
+        - smart-auto-scroll
+        - 新应用
+        - 仓库级 / 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: 想解决什么问题
+      description: 描述具体场景，而不是先给方案
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的实现方式
+    validations:
+      required: false
+  - type: textarea
+    id: alternative
+    attributes:
+      label: 现在怎么绕着用
+    validations:
+      required: false
+  - type: dropdown
+    id: breaking
+    attributes:
+      label: 是否可能改变现有数据结构
+      options:
+        - 不确定
+        - 不会
+        - 会
+    validations:
+      required: true
+  - type: textarea
+    id: scale
+    attributes:
+      label: 规模参考
+      description: 例如多少人、多少条关系，帮助评估性能需求
+    validations:
+      required: false
