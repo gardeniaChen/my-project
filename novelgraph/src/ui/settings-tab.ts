@@ -64,6 +64,7 @@ export class NovelGraphSettingTab extends PluginSettingTab {
 
     folderSetting("导出目录", "JSON 导出的目标文件夹", "exportFolder");
 
+    this.renderForce(containerEl);
     this.renderFolderInference(containerEl);
     this.renderNodeTypes(containerEl);
     this.renderRelationTypes(containerEl);
@@ -232,6 +233,74 @@ relations:
         button.setButtonText("立即刷新").onClick(async () => {
           await this.plugin.refreshViews();
           this.display();
+        })
+      );
+  }
+
+  /** 力度与动效：与视图右上角浮层同一组参数 */
+  private renderForce(containerEl: HTMLElement): void {
+    containerEl.createEl("h3", { text: "力度与动效" });
+    containerEl.createEl("p", {
+      text:
+        "控制图谱怎么铺开：向心力让整体往中心收，排斥力让节点彼此推开，吸引力让有关系的节点靠近，连线长度决定边的视觉长度。" +
+        "调完会自动重排（过渡动画可在下面关掉）。",
+      cls: "setting-item-description",
+    });
+
+    const f = this.plugin.settings.force;
+
+    const slider = (
+      name: string,
+      desc: string,
+      min: number,
+      max: number,
+      step: number,
+      value: number,
+      apply: (next: number) => void | Promise<void>
+    ) => {
+      new Setting(containerEl)
+        .setName(name)
+        .setDesc(desc)
+        .addSlider((s) =>
+          s
+            .setLimits(min, max, step)
+            .setValue(value)
+            .setDynamicTooltip()
+            .onChange(async (next) => {
+              await apply(next);
+            })
+        );
+    };
+
+    const save = async () => {
+      await this.plugin.saveSettings();
+      await this.plugin.refreshViews();
+    };
+
+    slider("图谱向心力", "0~1，越大越聚拢", 0, 1, 0.01, f.gravity, async (v) => {
+      f.gravity = v;
+      await save();
+    });
+    slider("节点间的排斥力", "1~5，越大节点越分散", 1, 5, 0.1, f.repulsion, async (v) => {
+      f.repulsion = v;
+      await save();
+    });
+    slider("相连节点间的吸引力", "1~5，越大有关系的节点贴得越近", 1, 5, 0.1, f.attraction, async (v) => {
+      f.attraction = v;
+      await save();
+    });
+    slider("连线长度", "60~400，边的视觉长度（同心圆布局下影响圈层间距）", 60, 400, 10, f.edgeLength, async (v) => {
+      f.edgeLength = v;
+      await save();
+    });
+
+    new Setting(containerEl)
+      .setName("动效")
+      .setDesc("布局过渡与镜头动画；设备卡顿可以关掉")
+      .addToggle((toggle) =>
+        toggle.setValue(f.animate).onChange(async (value) => {
+          f.animate = value;
+          await save();
         })
       );
   }

@@ -29,6 +29,7 @@ export class NovelGraphView extends ItemView {
   private statusEl: HTMLElement;
   private resizeObserver: ResizeObserver | null = null;
   private legendEl: HTMLElement;
+  private relayoutTimer: number | null = null;
 
   private filterType = "all";
   private filterRelation = "all";
@@ -161,6 +162,8 @@ export class NovelGraphView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    if (this.relayoutTimer) window.clearTimeout(this.relayoutTimer);
+    this.relayoutTimer = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.cy?.destroy();
@@ -357,9 +360,69 @@ export class NovelGraphView extends ItemView {
       sel.onchange = async () => {
         s.defaultLayout = sel.value as typeof s.defaultLayout;
         await this.plugin.saveSettings();
-        this.render();
+        this.relayout();
       };
     }
+
+    // 力度：与 Obsidian 核心图谱同名同口径
+    const forceGroup = group("力度");
+    const f = s.force;
+    const addSlider = (
+      label: string,
+      min: number,
+      max: number,
+      step: number,
+      value: number,
+      digits: number,
+      apply: (next: number) => void | Promise<void>
+    ): void => {
+      const row = rowOf(forceGroup);
+      row.addClass("novelgraph-slider-row");
+      const head = row.createDiv({ cls: "novelgraph-slider-head" });
+      head.createSpan({ cls: "novelgraph-settings-label", text: label });
+      const out = head.createSpan({
+        cls: "novelgraph-slider-value",
+        text: value.toFixed(digits),
+      });
+      const input = row.createEl("input", { type: "range", cls: "novelgraph-slider" });
+      input.min = String(min);
+      input.max = String(max);
+      input.step = String(step);
+      input.value = String(value);
+      input.oninput = () => {
+        out.setText(Number(input.value).toFixed(digits));
+      };
+      input.onchange = () => {
+        void apply(Number(input.value));
+      };
+    };
+
+    addSlider("图谱向心力", 0, 1, 0.01, f.gravity, 2, async (v) => {
+      f.gravity = v;
+      await this.plugin.saveSettings();
+      this.queueRelayout();
+    });
+    addSlider("节点间的排斥力", 1, 5, 0.1, f.repulsion, 1, async (v) => {
+      f.repulsion = v;
+      await this.plugin.saveSettings();
+      this.queueRelayout();
+    });
+    addSlider("相连节点间的吸引力", 1, 5, 0.1, f.attraction, 1, async (v) => {
+      f.attraction = v;
+      await this.plugin.saveSettings();
+      this.queueRelayout();
+    });
+    addSlider("连线长度", 60, 400, 10, f.edgeLength, 0, async (v) => {
+      f.edgeLength = v;
+      await this.plugin.saveSettings();
+      this.queueRelayout();
+    });
+
+    addCheck(forceGroup, "动效（布局过渡 / 镜头动画）", f.animate, async (v) => {
+      f.animate = v;
+      await this.plugin.saveSettings();
+      this.render();
+    });
 
     // 底部
     const foot = panel.createDiv({ cls: "novelgraph-settings-foot" });
@@ -539,6 +602,14 @@ export class NovelGraphView extends ItemView {
           style: { opacity: 0.28 },
         },
         {
+          selector: "node.hovered",
+          style: { width: 36, height: 36, "z-index": 5 },
+        },
+        {
+          selector: "edge.hovered",
+          style: { opacity: 1, width: "data(lineWidth)", "z-index": 4 },
+        },
+        {
           selector: "node.highlighted",
           style: { "border-width": 3, "border-color": theme.accent },
         },
@@ -601,40 +672,68 @@ export class NovelGraphView extends ItemView {
     this.statusEl.setText(stats + issueText);
   }
 
-  private buildLayoutOption(nodes: NovelNode[]) {
+  private buildLayoutOption(nodes: NovelNode[], ignorePreset = false) {
     const allSaved =
       nodes.length > 0 && nodes.every((node) => !!this.plugin.layout[node.id]);
-    if (allSaved && this.plugin.settings.persistLayout) {
+    if (!ignorePreset && allSaved && this.plugin.settings.persistLayout) {
       return { name: "preset", fit: true, padding: 36 } as cytoscape.LayoutOptions;
     }
 
+    const force = this.plugin.settings.force;
+    const animate = force.animate;
+    const motion = animate
+      ? { animate: true, animationDuration: 420, animationEasing: "ease-out-cubic" }
+      : { animate: false };
     const name = this.plugin.settings.defaultLayout;
+
     if (name === "concentric") {
       return {
         name: "concentric",
-        animate: false,
         fit: true,
         padding: 36,
-        minNodeSpacing: 34,
+        // 连线长度越大，圈层越松
+        minNodeSpacing: Math.round(18 + force.edgeLength / 5),
         avoidOverlap: true,
         equidistant: false,
         startAngle: (3 / 2) * Math.PI,
         clockwise: true,
         // 关系越多越靠中心：这就是「主角在中间」的默认表现
         concentric: (node: any) => node.degree(false) + 0.1,
-        levelWidth: (nodes: any) => Math.max(1, Math.round(Math.sqrt(nodes.length) / 2)),
+        levelWidth: (nodesInLevel: any) =>
+          Math.max(1, Math.round(Math.sqrt(nodesInLevel.length) / 2)),
+        ...motion,
       } as unknown as cytoscape.LayoutOptions;
     }
 
     return {
       name,
-      animate: false,
       fit: true,
       padding: 36,
-      idealEdgeLength: 110,
-      nodeRepulsion: 9000,
-      gravity: 0.3,
+      // 与核心图谱的「力度」同口径映射
+      idealEdgeLength: force.edgeLength,
+      nodeRepulsion: 4000 + (Math.min(Math.max(force.repulsion, 1), 5) - 1) * 4000,
+      gravity: Math.min(Math.max(force.gravity, 0), 1),
+      edgeElasticity: 0.1 + (Math.min(Math.max(force.attraction, 1), 5) - 1) * 0.2,
+      numIter: 1000,
+      ...motion,
     } as cytoscape.LayoutOptions;
+  }
+
+  /** 拖滑块时防抖，松手 320ms 后再重排，避免每帧重算 */
+  private queueRelayout(): void {
+    if (this.relayoutTimer) window.clearTimeout(this.relayoutTimer);
+    this.relayoutTimer = window.setTimeout(() => {
+      this.relayoutTimer = null;
+      this.relayout();
+    }, 320);
+  }
+
+  /** 力度调整后平滑重排（忽略已保存的拖动位置） */
+  private relayout(): void {
+    if (!this.cy) return;
+    const nodes = this.lastData?.nodes ?? [];
+    const opt = this.buildLayoutOption(nodes, true);
+    this.cy.layout(opt).run();
   }
 
   /** 左下角图例：类型色点 + 数量，点一下只看这一类 */
@@ -707,6 +806,16 @@ export class NovelGraphView extends ItemView {
     if (!this.cy) return;
     const cy = this.cy;
 
+    // hover：节点轻微放大、相连边提亮
+    cy.on("mouseover", "node", (evt) => {
+      evt.target.addClass("hovered");
+      evt.target.connectedEdges().addClass("hovered");
+    });
+    cy.on("mouseout", "node", (evt) => {
+      evt.target.removeClass("hovered");
+      evt.target.connectedEdges().removeClass("hovered");
+    });
+
     cy.on("tap", "node", (evt) => {
       const id = evt.target.id() as string;
       const node = this.lastData?.nodes.find((item) => item.id === id);
@@ -720,8 +829,15 @@ export class NovelGraphView extends ItemView {
 
     // 双击节点：以它为中心
     cy.on("dbltap", "node", (evt) => {
-      this.focusId = evt.target.id() as string;
-      this.render();
+      const node = evt.target;
+      const eles = node.closedNeighborhood();
+      if (this.plugin.settings.force.animate) {
+        cy.animate({ fit: { eles, padding: 80 }, duration: 380, easing: "ease-out-cubic" });
+      } else {
+        cy.fit(eles, 80);
+      }
+      const found = this.lastData?.nodes.find((item) => item.id === node.id());
+      if (found) this.showDetail(found);
     });
 
     // 保存节点坐标

@@ -220,6 +220,28 @@ export const DEFAULT_FOLDER_RULES: FolderTypeRule[] = [
   { type: "event", keywords: ["事件", "剧情", "章节", "event", "events", "plot", "chapters"] },
 ];
 
+/** 布局力度与动效（对齐 Obsidian 核心图谱的「力度」面板口径） */
+export interface ForceSettings {
+  /** 图谱向心力 0~1：越大越聚拢 */
+  gravity: number;
+  /** 节点间排斥力 1~5 */
+  repulsion: number;
+  /** 相连节点间吸引力 1~5 */
+  attraction: number;
+  /** 连线长度 60~400 */
+  edgeLength: number;
+  /** 布局与交互是否带动画 */
+  animate: boolean;
+}
+
+export const DEFAULT_FORCE: ForceSettings = {
+  gravity: 0.3,
+  repulsion: 3,
+  attraction: 3,
+  edgeLength: 120,
+  animate: true,
+};
+
 export interface NovelGraphSettings {
   /** 节点类型注册表（含内置四类） */
   nodeTypes: NodeTypeDef[];
@@ -239,6 +261,7 @@ export interface NovelGraphSettings {
   inferTypeFromFolder: boolean;
   /** 目录名 → 类型的推断规则 */
   folderTypeRules: FolderTypeRule[];
+  force: ForceSettings;
   defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
   /** 节点默认是否显示别名 */
   showAlias: boolean;
@@ -260,6 +283,7 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   graphRoot: "",
   inferTypeFromFolder: true,
   folderTypeRules: DEFAULT_FOLDER_RULES.map((rule) => ({ ...rule, keywords: [...rule.keywords] })),
+  force: { ...DEFAULT_FORCE },
   defaultLayout: "concentric",
   showAlias: false,
   showIsolated: true,
@@ -315,6 +339,7 @@ export function migrateSettings(
   };
 
   if (typeof next.inferTypeFromFolder !== "boolean") next.inferTypeFromFolder = true;
+  next.force = { ...DEFAULT_FORCE, ...(next.force ?? {}) };
   if (!Array.isArray(next.folderTypeRules) || !next.folderTypeRules.length) {
     next.folderTypeRules = DEFAULT_FOLDER_RULES.map((rule) => ({
       ...rule,

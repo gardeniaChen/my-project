@@ -484,3 +484,10 @@ interface RelationTypeDef {
 - 默认布局 `concentric`：`concentric()` 取节点度数，关系多者居中
 - 图例固定左下角：类型色点 + 数量，点击等价于按该类型筛选
 - 容器宽度 < 720px 时进入窄布局：详情面板转为右下悬浮卡片（`ResizeObserver` 加 `is-narrow`）
+
+### FR-25 力度与动效（v0.6.0，已实现）
+
+- 四个力度参数与核心图谱对齐：向心力 `gravity`、排斥力 `nodeRepulsion`、吸引力 `edgeElasticity`、连线长度 `idealEdgeLength`
+- 参数落盘在 `settings.force`，视图浮层与设置页双向同步
+- 调整后防抖 320ms 平滑重排，且不写入拖动位置记忆
+- 动效：布局过渡 420ms、hover 放大与边提亮、双击 fly-to 邻域 380ms、面板与画布淡入；开关 `force.animate`
