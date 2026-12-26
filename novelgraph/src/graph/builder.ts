@@ -65,6 +65,7 @@ export function collectFiles(app: App, settings: NovelGraphSettings): TFile[] {
 export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
   const files = collectFiles(app, settings);
   const nodes = new Map<string, NovelNode>();
+  const filesById = new Map<string, TFile>();
   const issues: GraphIssue[] = [];
 
   for (const file of files) {
@@ -92,6 +93,7 @@ export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
       continue;
     }
     nodes.set(node.id, node);
+    filesById.set(node.id, file);
   }
 
   const edges: NovelEdge[] = [];
@@ -175,6 +177,36 @@ export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
       }
     });
   });
+
+  // 正文链接通道：正文里的 [[链接]] 与 ![[嵌入]] 也算关系，统一归为 related_to
+  if (settings.includeBodyLinks) {
+    const pairKey = (a: string, b: string) => (a < b ? `${a}::${b}` : `${b}::${a}`);
+    const touched = new Set<string>();
+    edges.forEach((edge) => touched.add(pairKey(edge.source, edge.target)));
+
+    nodes.forEach((node) => {
+      const file = filesById.get(node.id);
+      if (!file) return;
+      const cache = app.metadataCache.getFileCache(file);
+      const links = [...(cache?.links ?? []), ...(cache?.embeds ?? [])];
+      links.forEach((link) => {
+        const raw = String(link.link ?? "").split("#")[0].trim();
+        if (!raw) return;
+        const targetId = resolveTarget(app, nodes, raw, node.path);
+        if (!targetId || targetId === node.id) return;
+        const key = pairKey(node.id, targetId);
+        if (touched.has(key)) return;
+        touched.add(key);
+        edges.push({
+          id: `${node.id}->${targetId}:body`,
+          source: node.id,
+          target: targetId,
+          type: "related_to",
+          bodyLink: true,
+        });
+      });
+    });
+  }
 
   // 孤立节点检查
   const connected = new Set<string>();

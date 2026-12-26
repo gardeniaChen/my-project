@@ -179,6 +179,8 @@ export interface NovelEdge {
   weight?: number;
   /** true 表示这条边是插件根据反向关系表自动补出来的 */
   reverse?: boolean;
+  /** true 表示这条边来自正文 wikilink / 嵌入，没有 Frontmatter 记录 */
+  bodyLink?: boolean;
   /** 原始关系字段，便于回写时定位 */
   sourceRelationIndex?: number;
 }
@@ -208,6 +210,8 @@ export interface NovelGraphSettings {
   relationLabelMode: RelationLabelMode;
   /** 线宽是否按关系 weight 映射到 1~3px */
   edgeWidthByWeight: boolean;
+  /** 正文里的 wikilink / 嵌入是否也算关系（统一记为 related_to） */
+  includeBodyLinks: boolean;
   /** 是否自动补全反向关系 */
   autoReverse: boolean;
   defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
@@ -226,6 +230,7 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   relationTypes: DEFAULT_RELATION_TYPES.map((t) => ({ ...t })),
   relationLabelMode: "label",
   edgeWidthByWeight: true,
+  includeBodyLinks: true,
   autoReverse: true,
   defaultLayout: "cose",
   showAlias: false,

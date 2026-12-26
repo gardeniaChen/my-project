@@ -26,14 +26,14 @@ function assert(condition: boolean, label: string): void {
   }
 }
 
-function makeApp(nodes: Array<{ path: string; meta: any }>) {
+function makeApp(nodes: Array<{ path: string; meta: any; links?: string[] }>) {
   const files = nodes.map((node) => {
     const file: any = {
       path: node.path,
       basename: node.path.split("/").pop()!.replace(/\.md$/, ""),
       extension: "md",
     };
-    return { file, meta: node.meta };
+    return { file, meta: node.meta, links: node.links ?? [] };
   });
 
   const app: any = {
@@ -43,7 +43,8 @@ function makeApp(nodes: Array<{ path: string; meta: any }>) {
     metadataCache: {
       getFileCache: (file: any) => {
         const hit = files.find((item) => item.file.path === file.path);
-        return hit ? { frontmatter: hit.meta } : null;
+        if (!hit) return null;
+        return { frontmatter: hit.meta, links: hit.links.map((link) => ({ link })) };
       },
       getFirstLinkpathDest: (linkpath: string) => {
         const hit = files.find((item) => item.file.basename === linkpath);
@@ -76,14 +77,15 @@ const app = makeApp([
     path: "小说/势力/青云宗.md",
     meta: { type: "faction", name: "青云宗", relations: ["[[林玄]]:has_member"] },
   },
-  { path: "小说/人物/孤儿.md", meta: { type: "character", name: "孤儿" } },
+  { path: "小说/人物/孤儿.md", meta: { type: "character", name: "孤儿" }, links: ["林昭"] },
+  { path: "小说/人物/路人.md", meta: { type: "character", name: "路人" } },
   { path: "小说/笔记/无关笔记.md", meta: {} },
 ]);
 
 const data = buildGraph(app, { ...DEFAULT_SETTINGS });
 
 console.log("\n[1] 节点收录");
-assert(data.nodes.length === 5, "只收录 5 个图谱节点，排除无关笔记");
+assert(data.nodes.length === 6, "只收录 6 个图谱节点，排除无关笔记");
 assert(
   data.nodes.some((node) => node.name === "无关笔记") === false,
   "无 type 且无 relations 的笔记不进入图谱"
@@ -118,6 +120,18 @@ assert(
 assert(
   data.edges.every((edge) => !edge.target.endsWith("写错的目标")),
   "目标缺失时不产生边"
+);
+
+console.log("\n[5] 正文链接通道");
+const bodyEdge = data.edges.find(
+  (edge) => edge.source.endsWith("孤儿") && edge.target.endsWith("林昭")
+);
+assert(!!bodyEdge && bodyEdge.type === "related_to", "正文 [[林昭]] 生成 related_to 边");
+assert(!!bodyEdge?.bodyLink, "该边标记为正文链接，不可在 Frontmatter 编辑");
+const noBody = buildGraph(app, { ...DEFAULT_SETTINGS, includeBodyLinks: false });
+assert(
+  noBody.edges.every((edge) => !edge.bodyLink),
+  "关掉开关后不再产生正文链接边"
 );
 
 console.log("\n[4] 解析细节");

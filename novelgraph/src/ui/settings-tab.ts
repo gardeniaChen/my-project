@@ -253,6 +253,17 @@ relations:
       });
 
     new Setting(containerEl)
+      .setName("正文链接也进图")
+      .setDesc("正文里的 [[链接]] 与 ![[嵌入]] 统一记为「相关」关系；关掉后只认 Frontmatter 的 relations")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.includeBodyLinks).onChange(async (value) => {
+          this.plugin.settings.includeBodyLinks = value;
+          await this.plugin.saveSettings();
+          await this.plugin.refreshViews();
+        })
+      );
+
+    new Setting(containerEl)
       .setName("线宽跟随关系权重")
       .setDesc("按 relations[].weight 映射到 1.2~3.0px；关闭后统一 1.6px")
       .addToggle((toggle) =>

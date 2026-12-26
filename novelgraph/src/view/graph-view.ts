@@ -245,6 +245,12 @@ export class NovelGraphView extends ItemView {
       };
     }
 
+    addCheck(display, "正文链接进图", s.includeBodyLinks, async (v) => {
+      s.includeBodyLinks = v;
+      await this.plugin.saveSettings();
+      await this.refresh();
+    });
+
     addCheck(display, "线宽跟随关系权重", s.edgeWidthByWeight, async (v) => {
       s.edgeWidthByWeight = v;
       await this.plugin.saveSettings();
@@ -654,7 +660,9 @@ export class NovelGraphView extends ItemView {
         link.onclick = () => {
           if (other) this.showDetail(other);
         };
-        if (edge.reverse) {
+        if (edge.bodyLink) {
+          row.createSpan({ text: "正文", cls: "novelgraph-tag" });
+        } else if (edge.reverse) {
           row.createSpan({ text: "自动", cls: "novelgraph-tag" });
         }
         const time = [edge.from, edge.to].filter(Boolean).join(" → ");
