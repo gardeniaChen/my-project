@@ -1,14 +1,17 @@
-import { ItemView, WorkspaceLeaf, TFile } from "obsidian";
+import { ItemView, WorkspaceLeaf, TFile, Notice, setIcon } from "obsidian";
 import cytoscape, { Core, ElementDefinition } from "cytoscape";
 import type NovelGraphPlugin from "../main";
 import {
   GraphData,
   NovelNode,
+  Relation,
   nodeTypeColor,
   nodeTypeLabel,
   VIEW_TYPE_NOVEL_GRAPH,
   visibleNodeTypes,
 } from "../types";
+import { writeRelations } from "../io/node-writer";
+import { RelationEditModal } from "../ui/relation-modal";
 import {
   findRelationType,
   relationIcon,
@@ -29,6 +32,8 @@ export class NovelGraphView extends ItemView {
   private showReverse = false;
   private focusId: string | null = null;
   private lastData: GraphData | null = null;
+  private settingsPanelEl: HTMLElement | null = null;
+  private settingsOpen = false;
 
   constructor(leaf: WorkspaceLeaf, plugin: NovelGraphPlugin) {
     super(leaf);
@@ -113,6 +118,16 @@ export class NovelGraphView extends ItemView {
     const refreshBtn = toolbar.createEl("button", { text: "刷新" });
     refreshBtn.onclick = () => this.refresh();
 
+    // 视图内设置：不跳设置页，右上角就地改显示项、类型配色与显隐、布局
+    const settingsBtn = toolbar.createEl("button", {
+      cls: "novelgraph-icon-btn",
+      attr: { "aria-label": "图谱设置" },
+    });
+    setIcon(settingsBtn, "sliders-horizontal");
+    settingsBtn.onclick = () => this.toggleSettingsPanel();
+
+    this.buildSettingsPanel(root);
+
     const body = root.createDiv({ cls: "novelgraph-body" });
     this.canvasEl = body.createDiv({ cls: "novelgraph-canvas" });
     this.detailEl = body.createDiv({ cls: "novelgraph-detail" });
@@ -135,6 +150,184 @@ export class NovelGraphView extends ItemView {
   async refresh(): Promise<void> {
     this.lastData = this.plugin.getGraph();
     this.render();
+  }
+
+  /** 空壳浮层，内容在展开时重建，保证与当前配置同步 */
+  private buildSettingsPanel(parent: HTMLElement): void {
+    this.settingsPanelEl = parent.createDiv({ cls: "novelgraph-settings" });
+  }
+
+  private toggleSettingsPanel(): void {
+    if (!this.settingsPanelEl) return;
+    this.settingsOpen = !this.settingsOpen;
+    this.settingsPanelEl.toggleClass("is-open", this.settingsOpen);
+    if (this.settingsOpen) this.rebuildSettingsPanel();
+  }
+
+  /** 就地设置面板：显示项、节点/关系配色与显隐、布局 */
+  private rebuildSettingsPanel(): void {
+    const panel = this.settingsPanelEl;
+    if (!panel) return;
+    panel.empty();
+
+    const s = this.plugin.settings;
+
+    const head = panel.createDiv({ cls: "novelgraph-settings-head" });
+    head.createSpan({ text: "图谱设置" });
+    const closeBtn = head.createEl("button", {
+      cls: "novelgraph-icon-btn",
+      attr: { "aria-label": "关闭" },
+    });
+    setIcon(closeBtn, "x");
+    closeBtn.onclick = () => this.toggleSettingsPanel();
+
+    const group = (title: string): HTMLElement => {
+      const wrap = panel.createDiv({ cls: "novelgraph-settings-group" });
+      wrap.createDiv({ cls: "novelgraph-settings-title", text: title });
+      return wrap;
+    };
+    const rowOf = (parent: HTMLElement): HTMLElement =>
+      parent.createDiv({ cls: "novelgraph-settings-row" });
+    const addCheck = (
+      parent: HTMLElement,
+      label: string,
+      value: boolean,
+      onChange: (next: boolean) => void | Promise<void>
+    ): void => {
+      const row = rowOf(parent);
+      row.createSpan({ cls: "novelgraph-settings-label", text: label });
+      const box = row.createEl("input", { type: "checkbox" });
+      box.checked = value;
+      box.onchange = () => void onChange(box.checked);
+    };
+    const addEye = (
+      parent: HTMLElement,
+      hidden: boolean,
+      tip: string,
+      onClick: () => void | Promise<void>
+    ): void => {
+      const eye = parent.createEl("button", { cls: "novelgraph-icon-btn", attr: { "aria-label": tip } });
+      setIcon(eye, hidden ? "eye-off" : "eye");
+      eye.onclick = () => void onClick();
+    };
+
+    // 显示
+    const display = group("显示");
+    addCheck(display, "显示别名", s.showAlias, async (v) => {
+      s.showAlias = v;
+      await this.plugin.saveSettings();
+      this.render();
+    });
+    addCheck(display, "显示孤立节点", s.showIsolated, async (v) => {
+      s.showIsolated = v;
+      await this.plugin.saveSettings();
+      this.render();
+    });
+    addCheck(display, "显示自动反向边", this.showReverse, (v) => {
+      this.showReverse = v;
+      this.render();
+    });
+
+    {
+      const row = rowOf(display);
+      row.createSpan({ cls: "novelgraph-settings-label", text: "边标签" });
+      const sel = row.createEl("select");
+      [
+        ["label", "类型名"],
+        ["icon", "图标"],
+        ["none", "隐藏"],
+      ].forEach(([value, text]) => sel.createEl("option", { value, text }));
+      sel.value = s.relationLabelMode;
+      sel.onchange = async () => {
+        s.relationLabelMode = sel.value as typeof s.relationLabelMode;
+        await this.plugin.saveSettings();
+        this.render();
+      };
+    }
+
+    addCheck(display, "线宽跟随关系权重", s.edgeWidthByWeight, async (v) => {
+      s.edgeWidthByWeight = v;
+      await this.plugin.saveSettings();
+      this.render();
+    });
+
+    // 节点类型
+    const types = group("节点类型");
+    s.nodeTypes.forEach((type) => {
+      const row = rowOf(types);
+      const color = row.createEl("input", { type: "color", cls: "novelgraph-settings-color" });
+      color.value = type.color;
+      color.onchange = async () => {
+        type.color = color.value;
+        await this.plugin.saveSettings();
+        this.render();
+      };
+      row.createSpan({ cls: "novelgraph-settings-label", text: type.label });
+      addEye(row, type.hidden === true, type.hidden ? "显示该类" : "隐藏该类", async () => {
+        type.hidden = !type.hidden;
+        await this.plugin.saveSettings();
+        this.rebuildSettingsPanel();
+        this.render();
+      });
+    });
+
+    // 关系类型
+    const rels = group("关系类型");
+    s.relationTypes.forEach((rel) => {
+      const row = rowOf(rels);
+      const color = row.createEl("input", { type: "color", cls: "novelgraph-settings-color" });
+      color.value = rel.color;
+      color.onchange = async () => {
+        rel.color = color.value;
+        await this.plugin.saveSettings();
+        this.render();
+      };
+      row.createSpan({ cls: "novelgraph-settings-label", text: rel.label });
+      addEye(row, rel.hidden === true, rel.hidden ? "启用该关系" : "停用该关系", async () => {
+        rel.hidden = !rel.hidden;
+        await this.plugin.saveSettings();
+        this.rebuildSettingsPanel();
+        this.render();
+      });
+    });
+
+    // 布局
+    const layoutGroup = group("布局");
+    {
+      const row = rowOf(layoutGroup);
+      row.createSpan({ cls: "novelgraph-settings-label", text: "默认布局" });
+      const sel = row.createEl("select");
+      [
+        ["cose", "力导向"],
+        ["concentric", "同心圆"],
+        ["breadthfirst", "层级"],
+        ["grid", "网格"],
+      ].forEach(([value, text]) => sel.createEl("option", { value, text }));
+      sel.value = s.defaultLayout;
+      sel.onchange = async () => {
+        s.defaultLayout = sel.value as typeof s.defaultLayout;
+        await this.plugin.saveSettings();
+        this.render();
+      };
+    }
+
+    // 底部
+    const foot = panel.createDiv({ cls: "novelgraph-settings-foot" });
+    const full = foot.createEl("button", { text: "完整设置" });
+    full.onclick = () => {
+      // Obsidian 未在类型里暴露 setting，运行时存在
+      const appWithSetting = this.app as unknown as {
+        setting: { open(): void; openTabById(id: string): void };
+      };
+      appWithSetting.setting.open();
+      appWithSetting.setting.openTabById(this.plugin.manifest.id);
+    };
+    const reset = foot.createEl("button", { text: "清空位置" });
+    reset.onclick = async () => {
+      this.plugin.layout = {};
+      await this.plugin.saveLayout();
+      this.render();
+    };
   }
 
   private render(): void {
@@ -353,6 +546,45 @@ export class NovelGraphView extends ItemView {
     });
   }
 
+  /** 打开关系编辑器：不传 index 为新增，传则为编辑该条 */
+  private openRelationEditor(node: NovelNode, index?: number): void {
+    const data = this.lastData;
+    if (!data) return;
+    const initial = index != null ? node.relations[index] : undefined;
+
+    new RelationEditModal(this.app, {
+      title: initial ? `编辑关系：${node.name}` : `新增关系：${node.name}`,
+      candidates: data.nodes.filter((item) => item.id !== node.id),
+      candidateTypes: (item) => nodeTypeLabel(this.plugin.settings.nodeTypes, item.type),
+      relationTypes: visibleRelationTypes(this.plugin.settings.relationTypes),
+      initial,
+      onSubmit: async (rel: Relation) => {
+        const next = node.relations.map((item) => ({ ...item }));
+        if (index != null) next[index] = rel;
+        else next.push(rel);
+        await this.applyRelations(node, next, index != null ? "关系已更新" : "关系已添加");
+      },
+      onDelete:
+        index != null
+          ? async () => {
+              const next = node.relations.filter((_, i) => i !== index);
+              await this.applyRelations(node, next, "关系已删除");
+            }
+          : undefined,
+    }).open();
+  }
+
+  /** 写回 Markdown 并刷新面板 */
+  private async applyRelations(node: NovelNode, next: Relation[], notice: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(node.path);
+    if (!(file instanceof TFile)) throw new Error("找不到节点文件");
+    await writeRelations(this.app, file, next);
+    new Notice(notice);
+    await this.refresh();
+    const fresh = this.lastData?.nodes.find((item) => item.id === node.id);
+    if (fresh) this.showDetail(fresh);
+  }
+
   private showDetail(node: NovelNode): void {
     const el = this.detailEl;
     el.empty();
@@ -387,6 +619,8 @@ export class NovelGraphView extends ItemView {
       this.focusId = this.focusId === node.id ? null : node.id;
       this.render();
     };
+    const addRelBtn = actions.createEl("button", { text: "新增关系" });
+    addRelBtn.onclick = () => this.openRelationEditor(node);
 
     const list = el.createDiv({ cls: "novelgraph-relation-list" });
     const data = this.lastData;
@@ -427,6 +661,19 @@ export class NovelGraphView extends ItemView {
         if (time) row.createSpan({ text: `（${time}）`, cls: "novelgraph-time" });
         if (edge.note) {
           row.createSpan({ text: ` ${edge.note}`, cls: "novelgraph-note" });
+        }
+        // 只有"此人指向、且非自动补全"的关系才能在当前文件里改
+        if (!edge.reverse && edge.source === node.id && edge.sourceRelationIndex != null) {
+          const index = edge.sourceRelationIndex;
+          const editBtn = row.createEl("button", {
+            cls: "novelgraph-icon-btn",
+            attr: { "aria-label": "编辑这条关系" },
+          });
+          setIcon(editBtn, "pencil");
+          editBtn.onclick = (evt) => {
+            evt.stopPropagation();
+            this.openRelationEditor(node, index);
+          };
         }
       });
     };
