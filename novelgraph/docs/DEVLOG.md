@@ -10,6 +10,20 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 07:41:51 +08:00 · `9babcff6`
+- **提交**：feat(novelgraph): 面板内编辑节点属性 + 入向关系可编辑
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/io/props-writer.ts`（新增）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/node-props-modal.ts`（新增）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 07:37:45 +08:00 · `60611aa4`
 - **提交**：feat(novelgraph): 拖拽碰撞建边 + 权重参与布局
 - **改动**：
