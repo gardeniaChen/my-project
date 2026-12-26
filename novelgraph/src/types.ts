@@ -262,7 +262,7 @@ export interface NovelGraphSettings {
   /** 目录名 → 类型的推断规则 */
   folderTypeRules: FolderTypeRule[];
   force: ForceSettings;
-  defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
+  defaultLayout: "fcose" | "cose" | "concentric" | "breadthfirst" | "grid";
   /** 节点默认是否显示别名 */
   showAlias: boolean;
   /** 是否在图中显示孤立节点 */
@@ -284,7 +284,7 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   inferTypeFromFolder: true,
   folderTypeRules: DEFAULT_FOLDER_RULES.map((rule) => ({ ...rule, keywords: [...rule.keywords] })),
   force: { ...DEFAULT_FORCE },
-  defaultLayout: "concentric",
+  defaultLayout: "fcose",
   showAlias: false,
   showIsolated: true,
   exportFolder: "",

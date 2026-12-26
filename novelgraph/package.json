@@ -1,6 +1,6 @@
 {
   "name": "novelgraph",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "本地优先的小说关系图谱 Obsidian 插件",
   "main": "main.js",
   "scripts": {
@@ -29,6 +29,7 @@
     "typescript": "^5.3.3"
   },
   "dependencies": {
-    "cytoscape": "^3.28.1"
+    "cytoscape": "^3.28.1",
+    "cytoscape-fcose": "^2.2.0"
   }
 }

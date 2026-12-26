@@ -1,5 +1,14 @@
 import { ItemView, WorkspaceLeaf, TFile, Notice, setIcon } from "obsidian";
+
+// 注册一次即可，重复注册会被 cytoscape 忽略
+try {
+  cytoscape.use(fcose);
+} catch (error) {
+  // 已注册过就忽略
+}
 import cytoscape, { Core, ElementDefinition } from "cytoscape";
+// @ts-ignore 官方未提供类型声明
+import fcose from "cytoscape-fcose";
 import type NovelGraphPlugin from "../main";
 import {
   GraphData,
@@ -30,6 +39,7 @@ export class NovelGraphView extends ItemView {
   private resizeObserver: ResizeObserver | null = null;
   private legendEl: HTMLElement;
   private relayoutTimer: number | null = null;
+  private activeId: string | null = null;
 
   private filterType = "all";
   private filterRelation = "all";
@@ -351,7 +361,8 @@ export class NovelGraphView extends ItemView {
       row.createSpan({ cls: "novelgraph-settings-label", text: "默认布局" });
       const sel = row.createEl("select");
       [
-        ["cose", "力导向"],
+        ["fcose", "力导向（推荐）"],
+        ["cose", "力导向（经典）"],
         ["concentric", "同心圆"],
         ["breadthfirst", "层级"],
         ["grid", "网格"],
@@ -499,9 +510,24 @@ export class NovelGraphView extends ItemView {
       return;
     }
 
+    // 度数 → 尺寸：关系越多节点越大（核心图谱的观感）
+    const degreeOf = new Map<string, number>();
+    visibleNodes.forEach((node) => degreeOf.set(node.id, 0));
+    edges.forEach((edge) => {
+      if (degreeOf.has(edge.source)) degreeOf.set(edge.source, (degreeOf.get(edge.source) ?? 0) + 1);
+      if (degreeOf.has(edge.target)) degreeOf.set(edge.target, (degreeOf.get(edge.target) ?? 0) + 1);
+    });
+    const sizeOf = (id: string): number => {
+      const degree = degreeOf.get(id) ?? 0;
+      return Math.round(22 + Math.min(degree, 12) * 1.9);
+    };
+
     const elements: ElementDefinition[] = [];
     visibleNodes.forEach((node) => {
       const saved = this.plugin.layout[node.id];
+      const size = sizeOf(node.id);
+      const def = findNodeType(this.plugin.settings.nodeTypes, node.type);
+      const ratio = def && def.shape !== "ellipse" ? 0.8 : 1;
       elements.push({
         data: {
           id: node.id,
@@ -509,6 +535,9 @@ export class NovelGraphView extends ItemView {
           type: node.type,
           color: nodeTypeColor(this.plugin.settings.nodeTypes, node.type),
           status: node.status ?? "",
+          sizeW: size,
+          sizeH: Math.round(size * ratio),
+          degree: degreeOf.get(node.id) ?? 0,
         },
         position: saved ? { x: saved.x, y: saved.y } : undefined,
       });
@@ -557,6 +586,10 @@ export class NovelGraphView extends ItemView {
       container: this.canvasEl,
       elements,
       wheelSensitivity: 0.2,
+      minZoom: 0.12,
+      maxZoom: 3,
+      motionBlur: false,
+      pixelRatio: "auto",
       style: [
         {
           selector: "node",
@@ -574,8 +607,8 @@ export class NovelGraphView extends ItemView {
             "text-outline-color": theme.bg,
             "text-outline-width": 3,
             "text-outline-opacity": 0.9,
-            width: 30,
-            height: 30,
+            width: "data(sizeW)",
+            height: "data(sizeH)",
             "border-width": 2,
             "border-color": theme.bg,
             "shadow-blur": 14,
@@ -593,9 +626,15 @@ export class NovelGraphView extends ItemView {
             "border-color": theme.accent,
             "shadow-opacity": 0.35,
             "shadow-blur": 20,
-            width: 36,
-            height: 36,
           },
+        },
+        {
+          selector: "node.label-hidden",
+          style: { "text-opacity": 0 },
+        },
+        {
+          selector: "edge.label-hidden",
+          style: { "text-opacity": 0, "text-background-opacity": 0 },
         },
         {
           selector: "node.dimmed",
@@ -603,7 +642,7 @@ export class NovelGraphView extends ItemView {
         },
         {
           selector: "node.hovered",
-          style: { width: 36, height: 36, "z-index": 5 },
+          style: { "border-width": 3, "border-color": theme.accent, "z-index": 6 },
         },
         {
           selector: "edge.hovered",
@@ -618,7 +657,7 @@ export class NovelGraphView extends ItemView {
           .filter((t) => t.shape !== "ellipse")
           .map((t) => ({
             selector: `node[type = '${t.id}']`,
-            style: { shape: t.shape, width: 38, height: 30 },
+            style: { shape: t.shape },
           })),
         {
           selector: "edge",
@@ -691,16 +730,38 @@ export class NovelGraphView extends ItemView {
         name: "concentric",
         fit: true,
         padding: 36,
-        // 连线长度越大，圈层越松
         minNodeSpacing: Math.round(18 + force.edgeLength / 5),
         avoidOverlap: true,
         equidistant: false,
         startAngle: (3 / 2) * Math.PI,
         clockwise: true,
-        // 关系越多越靠中心：这就是「主角在中间」的默认表现
         concentric: (node: any) => node.degree(false) + 0.1,
         levelWidth: (nodesInLevel: any) =>
           Math.max(1, Math.round(Math.sqrt(nodesInLevel.length) / 2)),
+        ...motion,
+      } as unknown as cytoscape.LayoutOptions;
+    }
+
+    if (name === "fcose") {
+      return {
+        name: "fcose",
+        quality: "default",
+        fit: true,
+        padding: 40,
+        randomize: false,
+        // 与「力度」同口径
+        nodeRepulsion: 3500 + (Math.min(Math.max(force.repulsion, 1), 5) - 1) * 1800,
+        idealEdgeLength: force.edgeLength,
+        edgeElasticity: 0.15 + (Math.min(Math.max(force.attraction, 1), 5) - 1) * 0.22,
+        gravity: Math.min(Math.max(force.gravity, 0), 1) * 0.6,
+        gravityRange: 3.8,
+        nodeSeparation: 60,
+        numIter: 2500,
+        tile: true,
+        packComponents: true,
+        samplingType: true,
+        nodeDimensionsIncludeLabels: true,
+        uniformNodeDimensions: false,
         ...motion,
       } as unknown as cytoscape.LayoutOptions;
     }
@@ -709,7 +770,6 @@ export class NovelGraphView extends ItemView {
       name,
       fit: true,
       padding: 36,
-      // 与核心图谱的「力度」同口径映射
       idealEdgeLength: force.edgeLength,
       nodeRepulsion: 4000 + (Math.min(Math.max(force.repulsion, 1), 5) - 1) * 4000,
       gravity: Math.min(Math.max(force.gravity, 0), 1),
@@ -807,13 +867,26 @@ export class NovelGraphView extends ItemView {
     const cy = this.cy;
 
     // hover：节点轻微放大、相连边提亮
+    // 缩得太小时收起标签，观感接近核心图谱
+    const applyZoomLabels = () => {
+      const zoom = cy.zoom();
+      cy.nodes().toggleClass("label-hidden", zoom < 0.45);
+      cy.edges().toggleClass("label-hidden", zoom < 0.85);
+    };
+    cy.on("zoom", applyZoomLabels);
+    applyZoomLabels();
+
     cy.on("mouseover", "node", (evt) => {
-      evt.target.addClass("hovered");
-      evt.target.connectedEdges().addClass("hovered");
+      const node = evt.target;
+      this.focusNeighbors(node.id());
+      node.connectedEdges().addClass("hovered");
+      node.addClass("hovered");
     });
     cy.on("mouseout", "node", (evt) => {
       evt.target.removeClass("hovered");
       evt.target.connectedEdges().removeClass("hovered");
+      if (this.activeId) this.focusNeighbors(this.activeId);
+      else this.clearFocusHighlight();
     });
 
     cy.on("tap", "node", (evt) => {
@@ -824,7 +897,10 @@ export class NovelGraphView extends ItemView {
     });
 
     cy.on("tap", (evt) => {
-      if (evt.target === cy) this.clearFocusHighlight();
+      if (evt.target === cy) {
+        this.activeId = null;
+        this.clearFocusHighlight();
+      }
     });
 
     // 双击节点：以它为中心
