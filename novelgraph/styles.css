@@ -1,0 +1,157 @@
+/* NovelGraph 样式 */
+
+.novelgraph-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
+.novelgraph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.novelgraph-toolbar select,
+.novelgraph-toolbar input {
+  font-size: 12px;
+}
+
+.novelgraph-search {
+  min-width: 160px;
+  flex: 1 1 160px;
+}
+
+.novelgraph-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.novelgraph-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.novelgraph-canvas {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: var(--background-primary);
+}
+
+.novelgraph-detail {
+  width: 260px;
+  flex: 0 0 260px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-left: 1px solid var(--background-modifier-border);
+  font-size: 13px;
+}
+
+.novelgraph-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.novelgraph-detail-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.novelgraph-badge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.novelgraph-meta {
+  margin: 2px 0;
+  color: var(--text-muted);
+}
+
+.novelgraph-actions {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.novelgraph-relation-list h4 {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.novelgraph-relation-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: baseline;
+  padding: 2px 0;
+  line-height: 1.5;
+}
+
+.novelgraph-arrow {
+  color: var(--text-faint);
+}
+
+.novelgraph-relation-type {
+  color: var(--text-accent);
+}
+
+.novelgraph-link {
+  cursor: pointer;
+  border-bottom: 1px dashed var(--text-faint);
+}
+
+.novelgraph-link:hover {
+  color: var(--text-accent);
+}
+
+.novelgraph-tag {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--background-modifier-hover);
+  color: var(--text-faint);
+}
+
+.novelgraph-time,
+.novelgraph-note,
+.novelgraph-hint {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.novelgraph-status {
+  padding: 4px 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+/* 手机端：详情面板改为下方抽屉 */
+@media (max-width: 700px) {
+  .novelgraph-body {
+    flex-direction: column;
+  }
+
+  .novelgraph-detail {
+    width: auto;
+    flex: 0 0 auto;
+    max-height: 40%;
+    border-left: none;
+    border-top: 1px solid var(--background-modifier-border);
+  }
+}
