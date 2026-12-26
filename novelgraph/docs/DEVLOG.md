@@ -10,6 +10,15 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 05:56:21 +08:00 · `13da2309`
+- **提交**：chore(release): 0.3.0 —— 类型注册表发版
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+
 ## 2026-12-27 05:40:39 +08:00 · `566e02e1`
 - **提交**：docs(novelgraph): CHANGELOG 与 PRD 同步 FR-16/FR-17 完成状态
 - **改动**：
