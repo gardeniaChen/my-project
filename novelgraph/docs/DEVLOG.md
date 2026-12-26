@@ -10,6 +10,17 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 05:40:18 +08:00 · `4e026a31`
+- **提交**：feat(novelgraph): 关系类型注册表与边样式（FR-17）
+- **改动**：
+  - `novelgraph/src/graph/builder.ts`（修改）
+  - `novelgraph/src/main.ts`（修改）
+  - `novelgraph/src/relation-types.ts`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/new-relation-modal.ts`（新增）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 05:38:05 +08:00 · `67f46d49`
 - **提交**：feat(novelgraph): 节点类型注册表可配置化（FR-16）
 - **改动**：
