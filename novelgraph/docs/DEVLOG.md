@@ -45,10 +45,30 @@
 - **改动**：
   - `novelgraph/CHANGELOG.md`（修改）
 
+## 2026-12-27 05:34:36 +08:00 · `5f607a86`
+- **提交**：docs(data-model): 新增 §12 说明节点权重存 data.json 而非 Markdown
+- **改动**：
+  - `novelgraph/docs/data-model.md`（修改）
+
+## 2026-12-27 05:34:32 +08:00 · `38208ceb`
+- **提交**：docs(prd): 权重改为布局引力模型，碰撞连线扩为写入策略，新增五槽位/树形裂变/多文件事务
+- **改动**：
+  - `novelgraph/docs/PRD.md`（修改）
+
 ## 2026-12-27 05:13:59 +08:00 · `eeae958b`
 - **提交**：docs(changelog): Unreleased 计划按 v0.3/v0.4/v0.5 分组重写
 - **改动**：
   - `novelgraph/CHANGELOG.md`（修改）
+
+## 2026-12-27 05:13:58 +08:00 · `80998480`
+- **提交**：docs(data-model): 补充节点/关系类型注册表结构与三条约定
+- **改动**：
+  - `novelgraph/docs/data-model.md`（修改）
+
+## 2026-12-27 05:13:56 +08:00 · `af6a9a45`
+- **提交**：docs(prd): 追加 FR-16~FR-21 可配置类型/权重/碰撞连线/批量操作，扩写 FR-12，校准 v0.2.0 发布状态
+- **改动**：
+  - `novelgraph/docs/PRD.md`（修改）
 
 ## 2026-12-27 04:11:09 +08:00 · `f72a62d1`
 - **提交**：docs(novelgraph): 发布清单补 DEVLOG，PRD 里程碑与完成度对齐现状
