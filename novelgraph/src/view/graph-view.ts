@@ -152,6 +152,15 @@ export class NovelGraphView extends ItemView {
     this.render();
   }
 
+  /** 打开插件设置页（App 类型未暴露 setting，运行时存在） */
+  openPluginSettings(): void {
+    const appWithSetting = this.app as unknown as {
+      setting: { open(): void; openTabById(id: string): void };
+    };
+    appWithSetting.setting.open();
+    appWithSetting.setting.openTabById(this.plugin.manifest.id);
+  }
+
   /** 空壳浮层，内容在展开时重建，保证与当前配置同步 */
   private buildSettingsPanel(parent: HTMLElement): void {
     this.settingsPanelEl = parent.createDiv({ cls: "novelgraph-settings" });
@@ -320,14 +329,7 @@ export class NovelGraphView extends ItemView {
     // 底部
     const foot = panel.createDiv({ cls: "novelgraph-settings-foot" });
     const full = foot.createEl("button", { text: "完整设置" });
-    full.onclick = () => {
-      // Obsidian 未在类型里暴露 setting，运行时存在
-      const appWithSetting = this.app as unknown as {
-        setting: { open(): void; openTabById(id: string): void };
-      };
-      appWithSetting.setting.open();
-      appWithSetting.setting.openTabById(this.plugin.manifest.id);
-    };
+    full.onclick = () => this.openPluginSettings();
     const reset = foot.createEl("button", { text: "清空位置" });
     reset.onclick = async () => {
       this.plugin.layout = {};
@@ -381,6 +383,22 @@ export class NovelGraphView extends ItemView {
           }
         }
       }
+    }
+
+    if (visibleNodes.length === 0) {
+      this.canvasEl.empty();
+      const tip = this.canvasEl.createDiv({ cls: "novelgraph-empty" });
+      tip.createEl("strong", { text: "这个范围里没有节点" });
+      tip.createEl("p", {
+        text:
+          "图谱只扫描「节点类型」里配置的文件夹（含子文件夹）。先确认目录选对了，再点刷新。",
+      });
+      const openBtn = tip.createEl("button", { text: "去设置目录" });
+      openBtn.onclick = () => this.openPluginSettings();
+      this.statusEl.setText("");
+      this.detailEl.empty();
+      this.detailEl.createEl("p", { text: "点击节点查看人物关系。", cls: "novelgraph-hint" });
+      return;
     }
 
     const elements: ElementDefinition[] = [];

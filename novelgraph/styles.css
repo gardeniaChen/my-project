@@ -269,3 +269,54 @@
   margin-left: auto;
   padding: 2px;
 }
+
+/* 设置页：扫描诊断 */
+.novelgraph-scan-summary {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0 16px;
+  background: var(--background-secondary);
+  font-size: 0.9em;
+}
+.novelgraph-scan-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.novelgraph-scan-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+.novelgraph-scan-label {
+  min-width: 4.5em;
+  font-weight: 500;
+}
+.novelgraph-scan-dir {
+  flex: 1;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  word-break: break-all;
+}
+.novelgraph-scan-count.is-warning {
+  color: var(--text-warning);
+}
+
+/* 视图空态 */
+.novelgraph-empty {
+  max-width: 380px;
+  margin: 12vh auto 0;
+  text-align: center;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+.novelgraph-empty strong {
+  display: block;
+  color: var(--text-normal);
+  font-size: 1.05em;
+  margin-bottom: 6px;
+}
+.novelgraph-empty button {
+  margin-top: 10px;
+}

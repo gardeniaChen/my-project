@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, PluginSettingTab, Setting, normalizePath } from "obsidian";
 import type NovelGraphPlugin from "../main";
 import {
   DEFAULT_SETTINGS,
@@ -18,6 +18,7 @@ import {
 } from "../relation-types";
 import { NewTypeModal } from "./new-type-modal";
 import { NewRelationModal } from "./new-relation-modal";
+import { FolderSuggestModal } from "./folder-suggest";
 
 export class NovelGraphSettingTab extends PluginSettingTab {
   plugin: NovelGraphPlugin;
@@ -32,9 +33,13 @@ export class NovelGraphSettingTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.createEl("h2", { text: "NovelGraph 设置" });
     containerEl.createEl("p", {
-      text: "目录使用仓库相对路径，例如 小说/人物。留空表示不启用该目录扫描。",
+      text:
+        "每个节点类型绑定一个文件夹：只扫描这些文件夹（含子文件夹）里的 md，其他笔记一律不进图。" +
+        "点右侧文件夹图标可选，也可直接输入仓库相对路径。留空表示该类型不扫描。",
       cls: "setting-item-description",
     });
+
+    this.renderScanSummary(containerEl);
 
     const folderSetting = (
       name: string,
@@ -140,6 +145,49 @@ relations:
     });
   }
 
+  /** 扫描诊断：每个类型的目录是否存在、扫到多少 md，以及全图规模 */
+  private renderScanSummary(containerEl: HTMLElement): void {
+    const mdFiles = this.app.vault.getMarkdownFiles();
+    const data = this.plugin.getGraph();
+
+    const box = containerEl.createDiv({ cls: "novelgraph-scan-summary" });
+    box.createEl("div", {
+      text: `当前识别：${data.nodes.length} 个节点、${data.edges.length} 条关系`,
+      cls: "novelgraph-scan-title",
+    });
+
+    this.plugin.settings.nodeTypes.forEach((type) => {
+      const row = box.createDiv({ cls: "novelgraph-scan-row" });
+      const dir = normalizePath((type.dir || "").replace(/^\/+|\/+$/g, ""));
+      let stateText = "";
+      let count = 0;
+      if (!dir) {
+        stateText = "目录未设置，不扫描";
+      } else {
+        const exists = !!this.app.vault.getAbstractFileByPath(dir);
+        count = mdFiles.filter((file) => file.path.startsWith(dir + "/")).length;
+        stateText = exists ? `${count} 个 md` : "目录不存在";
+      }
+      row.createEl("span", { text: type.label, cls: "novelgraph-scan-label" });
+      row.createEl("span", {
+        text: dir ? dir : "（空）",
+        cls: "novelgraph-scan-dir",
+      });
+      const badge = row.createEl("span", { text: stateText, cls: "novelgraph-scan-count" });
+      if (count === 0) badge.addClass("is-warning");
+    });
+
+    new Setting(containerEl)
+      .setName("重新扫描")
+      .setDesc("改完目录后强制重建索引并刷新已打开的图谱视图。")
+      .addButton((button) =>
+        button.setButtonText("立即刷新").onClick(async () => {
+          await this.plugin.refreshViews();
+          this.display();
+        })
+      );
+  }
+
   /** 节点类型注册表管理区：显示名 / 目录 / 颜色 / 形状 / 显示隐藏 / 删除 */
   private renderNodeTypes(containerEl: HTMLElement): void {
     containerEl.createEl("h3", { text: "节点类型" });
@@ -165,12 +213,25 @@ relations:
         )
         .addText((text) =>
           text
-            .setPlaceholder("目录，例如 小说/人物")
+            .setPlaceholder("扫描目录")
             .setValue(type.dir)
             .onChange(async (value) => {
               type.dir = value.trim().replace(/^\/+|\/+$/g, "");
               await this.plugin.saveSettings();
               await this.plugin.refreshViews();
+            })
+        )
+        .addExtraButton((button) =>
+          button
+            .setIcon("folder-open")
+            .setTooltip("选择文件夹")
+            .onClick(() => {
+              new FolderSuggestModal(this.app, async (path) => {
+                type.dir = path;
+                await this.plugin.saveSettings();
+                await this.plugin.refreshViews();
+                this.display();
+              }).open();
             })
         )
         .addColorPicker((picker) =>

@@ -72,21 +72,12 @@ export function normalizeRelations(value: unknown): Relation[] {
 
 /** 判断一个文件是否是图谱节点 */
 export function isGraphFile(app: App, file: TFile, folders: string[]): boolean {
-  const inFolder = folders.some((folder) => {
-    const normalized = normalizePath(folder).replace(/\/$/, "");
-    return normalized.length > 0 && file.path.startsWith(normalized + "/");
-  });
-  if (inFolder) return true;
-
-  const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter;
-  if (
-    frontmatter &&
-    typeof frontmatter.type === "string" &&
-    DEFAULT_NODE_TYPES.some((t) => t.id === String(frontmatter.type).trim())
-  ) {
-    return true;
-  }
-  return Array.isArray(frontmatter?.relations) && frontmatter.relations.length > 0;
+  // 口径：只认配置的目录（递归子文件夹）。frontmatter 里写了 type 但文件不在目录内，不进图
+  const parents = folders
+    .map((folder) => normalizePath(folder).replace(/\/$/, ""))
+    .filter((folder) => folder.length > 0);
+  if (!parents.length) return false;
+  return parents.some((folder) => file.path.startsWith(folder + "/"));
 }
 
 /** 解析单个文件为节点 */

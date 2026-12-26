@@ -80,6 +80,8 @@ const app = makeApp([
   { path: "小说/人物/孤儿.md", meta: { type: "character", name: "孤儿" }, links: ["林昭"] },
   { path: "小说/人物/路人.md", meta: { type: "character", name: "路人" } },
   { path: "小说/笔记/无关笔记.md", meta: {} },
+  // 不在任何配置目录内，即便 type 是内置类型也不该进图
+  { path: "散落/林玄副本.md", meta: { type: "character", name: "林玄副本" } },
 ]);
 
 const data = buildGraph(app, { ...DEFAULT_SETTINGS });
@@ -120,6 +122,22 @@ assert(
 assert(
   data.edges.every((edge) => !edge.target.endsWith("写错的目标")),
   "目标缺失时不产生边"
+);
+
+console.log("\n[6] 目录口径");
+assert(
+  data.nodes.some((node) => node.name === "林玄副本") === false,
+  "目录之外的文件即使写了 type 也不进图"
+);
+const narrowed = buildGraph(app, {
+  ...DEFAULT_SETTINGS,
+  nodeTypes: DEFAULT_SETTINGS.nodeTypes.map((t) =>
+    t.id === "character" ? { ...t, dir: "小说/人物/子目录" } : t
+  ),
+});
+assert(
+  narrowed.nodes.every((node) => node.type !== "character"),
+  "改窄目录后该类节点随之消失，说明扫描完全跟目录走"
 );
 
 console.log("\n[5] 正文链接通道");
