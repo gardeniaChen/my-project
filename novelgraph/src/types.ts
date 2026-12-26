@@ -242,6 +242,16 @@ export const DEFAULT_FORCE: ForceSettings = {
   animate: true,
 };
 
+/** FR-12：面板里能改的节点属性（都写进 frontmatter） */
+export interface NodePropsPatch {
+  name?: string;
+  aliases?: string[];
+  type?: string;
+  faction?: string;
+  status?: string;
+  tags?: string[];
+}
+
 export interface NovelGraphSettings {
   /** 节点类型注册表（含内置四类） */
   nodeTypes: NodeTypeDef[];

@@ -18,6 +18,7 @@ import { normalizeRelations, parseLinkTarget } from "../src/parser/node-parser";
 import { DEFAULT_SETTINGS, migrateSettings } from "../src/types";
 import { appendRelationsTx } from "../src/io/transaction";
 import { pickCollisionTarget } from "../src/graph/collision";
+import { updateFrontmatter } from "../src/io/props-writer";
 
 let failed = 0;
 
@@ -316,6 +317,46 @@ assert(
 // 权重设置迁移
 const migrated = migrateSettings({ nodeTypes: [], relationTypes: [] } as any);
 assert(migrated.collisionLink === true, "旧配置迁移后碰撞建边默认开启");
+
+console.log("\n[10] 节点属性写回");
+const fmSource = [
+  "---",
+  "type: character",
+  "aliases:",
+  "  - 玄德",
+  "relations:",
+  "  - target: \"[[曹操]]\"",
+  "    type: rival_of",
+  "---",
+  "",
+  "正文第一段。",
+].join("\n");
+
+const fmOut = updateFrontmatter(fmSource, {
+  name: "刘备",
+  aliases: ["玄德", "刘皇叔"],
+  tags: ["蜀", "主公"],
+});
+assert(fmOut.includes("name: 刘备"), "写入 name");
+assert(fmOut.includes("  - 刘皇叔"), "别名列表被替换为新值");
+assert(fmOut.includes("tags:"), "写入 tags 键");
+assert(fmOut.includes("type: character"), "未涉及的字段原样保留");
+assert(fmOut.includes('  - target: "[[曹操]]"'), "relations 块不被破坏");
+assert(fmOut.trimEnd().endsWith("正文第一段。"), "正文不被破坏");
+
+const emptyAlias = updateFrontmatter(fmSource, { aliases: [] });
+assert(!emptyAlias.includes("aliases:"), "清空别名时删掉整个键块");
+assert(emptyAlias.includes("type: character"), "清空别名不影响其他键");
+
+const noFm = updateFrontmatter("只有正文。", { name: "无名", type: "character" });
+assert(noFm.startsWith("---\nname: 无名"), "没有 frontmatter 时自动补一个");
+assert(noFm.includes("只有正文。"), "补 frontmatter 后正文仍在");
+
+const quoted = updateFrontmatter("---\ntype: character\n---\n", {
+  aliases: ["刘:皇叔", "普通别名"],
+});
+assert(quoted.includes('  - "刘:皇叔"'), "含半角冒号的别名自动加引号");
+assert(quoted.includes("  - 普通别名"), "普通别名不加多余引号");
 
 console.log(`\n${failed === 0 ? "全部通过" : `${failed} 项失败`}\n`);
 process.exit(failed === 0 ? 0 : 1);

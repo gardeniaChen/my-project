@@ -45,6 +45,8 @@ import { pickCollisionTarget } from "../graph/collision";
 import { appendRelationsTx, RelationPatch } from "../io/transaction";
 import { NodeSuggestModal } from "../ui/node-suggest";
 import { CollisionLinkModal } from "../ui/collision-link-modal";
+import { NodePropsModal } from "../ui/node-props-modal";
+import { writeNodeProps } from "../io/props-writer";
 import { RelationEditModal } from "../ui/relation-modal";
 import {
   findRelationType,
@@ -1194,6 +1196,18 @@ export class NovelGraphView extends ItemView {
   }
 
   /** 打开关系编辑器：不传 index 为新增，传则为编辑该条 */
+  /** FR-12：属性编辑，写回 frontmatter */
+  private openPropsEditor(node: NovelNode): void {
+    new NodePropsModal(this.app, this.plugin, node, async (patch) => {
+      const file = this.app.vault.getAbstractFileByPath(node.path);
+      if (!(file instanceof TFile)) throw new Error("找不到节点文件");
+      await writeNodeProps(this.app, file, patch);
+      new Notice("节点属性已保存");
+      await this.refresh();
+      this.showDetailCurrent(node.id);
+    }).open();
+  }
+
   private openRelationEditor(node: NovelNode, index?: number): void {
     const data = this.lastData;
     if (!data) return;
@@ -1429,6 +1443,9 @@ export class NovelGraphView extends ItemView {
     if (node.status) {
       el.createEl("p", { text: `状态：${node.status}`, cls: "novelgraph-meta" });
     }
+    if (node.tags.length) {
+      el.createEl("p", { text: `标签：${node.tags.join("、")}`, cls: "novelgraph-meta" });
+    }
 
     const actions = el.createDiv({ cls: "novelgraph-actions" });
     const openBtn = actions.createEl("button", { text: "打开笔记" });
@@ -1438,6 +1455,8 @@ export class NovelGraphView extends ItemView {
         this.app.workspace.getLeaf(true).openFile(file);
       }
     };
+    const propsBtn = actions.createEl("button", { text: "编辑属性" });
+    propsBtn.onclick = () => this.openPropsEditor(node);
     const focusBtn = actions.createEl("button", { text: "只看此人" });
     focusBtn.onclick = () => {
       this.focusId = this.focusId === node.id ? null : node.id;
@@ -1490,18 +1509,27 @@ export class NovelGraphView extends ItemView {
         if (edge.note) {
           row.createSpan({ text: ` ${edge.note}`, cls: "novelgraph-note" });
         }
-        // 只有"此人指向、且非自动补全"的关系才能在当前文件里改
-        if (!edge.reverse && edge.source === node.id && edge.sourceRelationIndex != null) {
+        // 非自动补全的边都能改：出向改当前文件，入向改对方的文件
+        if (!edge.reverse && edge.sourceRelationIndex != null) {
           const index = edge.sourceRelationIndex;
-          const editBtn = row.createEl("button", {
-            cls: "novelgraph-icon-btn",
-            attr: { "aria-label": "编辑这条关系" },
-          });
-          setIcon(editBtn, "pencil");
-          editBtn.onclick = (evt) => {
-            evt.stopPropagation();
-            this.openRelationEditor(node, index);
-          };
+          const owner =
+            edge.source === node.id
+              ? node
+              : data.nodes.find((item) => item.id === edge.source);
+          if (owner) {
+            const editBtn = row.createEl("button", {
+              cls: "novelgraph-icon-btn",
+              attr: {
+                "aria-label":
+                  edge.source === node.id ? "编辑这条关系" : `编辑 ${owner.name} 笔记里的这条关系`,
+              },
+            });
+            setIcon(editBtn, "pencil");
+            editBtn.onclick = (evt) => {
+              evt.stopPropagation();
+              this.openRelationEditor(owner, index);
+            };
+          }
         }
       });
     };
