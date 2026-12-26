@@ -3,7 +3,7 @@
 格式参考 Keep a Changelog，版本遵循语义化版本。
 本应用位于 `my-project/novelgraph`，发版 tag 使用 `novelgraph-v<version>`。
 
-## [未发布]
+## [0.3.1] - 2026-12-27
 
 ### 新增
 
