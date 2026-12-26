@@ -10,6 +10,19 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 05:38:05 +08:00 · `67f46d49`
+- **提交**：feat(novelgraph): 节点类型注册表可配置化（FR-16）
+- **改动**：
+  - `novelgraph/src/graph/builder.ts`（修改）
+  - `novelgraph/src/main.ts`（修改）
+  - `novelgraph/src/parser/node-parser.ts`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/new-node-modal.ts`（修改）
+  - `novelgraph/src/ui/new-type-modal.ts`（新增）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 05:34:38 +08:00 · `0daa2078`
 - **提交**：docs(changelog): 记录五槽位、引力布局、裂变与事务
 - **改动**：
