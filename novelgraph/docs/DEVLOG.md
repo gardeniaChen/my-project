@@ -10,6 +10,21 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 06:27:36 +08:00 · `4ed6b7f6`
+- **提交**：feat(novelgraph): 目录可点选 + 扫描诊断 + 口径收紧到目录
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/parser/node-parser.ts`（修改）
+  - `novelgraph/src/ui/folder-suggest.ts`（新增）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 06:15:00 +08:00 · `552d8a29`
 - **提交**：feat(novelgraph): 正文 wikilink 也进图（双通道关系）
 - **改动**：
