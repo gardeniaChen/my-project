@@ -10,6 +10,18 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 07:10:11 +08:00 · `3a70375c`
+- **提交**：feat(novelgraph): 布局内核换成 fcose，观感对齐核心图谱
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package-lock.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 07:00:44 +08:00 · `03dc1a85`
 - **提交**：feat(novelgraph): 力度面板 + 交互动效
 - **改动**：
