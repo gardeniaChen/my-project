@@ -10,6 +10,37 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 04:01:40 +08:00 · `59739190`
+- **提交**：refactor(devlog): 改为最小配置版，去除 concurrency 与 paths-ignore
+- **改动**：`.github/workflows/devlog.yml`
+- **原因**：首次运行报 `No jobs were run`（零作业），无任何日志可查。逐项剔除可疑配置：job 级 `if`、`concurrency`、`paths-ignore`，只看最小配置能不能跑起来
+- **验证**：最小版仍待远端验证；跳过逻辑（`[skip devlog]`、同 sha 去重）已本地实测
+
+## 2026-12-27 03:54:08 +08:00 · `a94de05`
+- **提交**：docs(novelgraph): CHANGELOG 记录 devlog 跳过判断的修正
+- **改动**：`novelgraph/CHANGELOG.md`
+
+## 2026-12-27 03:53:59 +08:00 · `e0e779fd`
+- **提交**：fix(devlog): 去掉 job 级 if，跳过判断移进脚本
+- **改动**：`.github/workflows/devlog.yml`
+- **原因**：job 级条件判假时 GitHub 直接不生成 job，运行页只剩「没有运行任何作业」，连一行日志都没有
+- **改法**：job 无条件启动，`[skip devlog]` 的匹配改成脚本里的 `case`，命中就 `exit 0`
+
+## 2026-12-27 03:38:07 +08:00 · `081cd30a`
+- **提交**：ci(devlog): 增加 workflow_dispatch 手动触发入口
+- **改动**：`.github/workflows/devlog.yml`
+- **原因**：推送触发链路异常时，需要一个不依赖 push 的手动入口做对照实验
+
+## 2026-12-27 03:34:15 +08:00 · `1cb4b619`
+- **提交**：docs(novelgraph): README 补上开发日志与 devlog workflow 说明
+- **改动**：`novelgraph/README.md`
+- **要点**：文档列表加入 DEVLOG；workflow 表格补 `devlog.yml` 一行；顺带修了「图谵布局算法」错字
+
+## 2026-12-27 03:33:43 +08:00 · `1241ae78`
+- **提交**：docs(devlog): 建立开发日志并新增自动追加 workflow
+- **改动**：`novelgraph/docs/DEVLOG.md`（新增）、`.github/workflows/devlog.yml`（新增）
+- **决策**：日志与 CHANGELOG 分工——前者记过程（每次改动），后者记结果（每版本）；时间取 git 提交时间而非写入时间
+
 ## 2026-12-27 03:27:45 +08:00 · `d0876559`
 - **提交**：chore(novelgraph): 入库 package-lock.json，CI 改用 npm ci 可复现构建
 - **改动**：新增 `novelgraph/package-lock.json`（43 个包，lockfileVersion 3）；lock 内根版本同步 0.2.0
@@ -78,4 +109,6 @@
 
 ## 回填说明
 
-以上 13 条为 2026-12-27 首次建立本文件时按 git 提交历史回填，时间取自各提交的 committer date（UTC 换算为 `+08:00`），排列与正文一致：最新在上。此后的条目由 workflow 自动生成。
+`ac4c2d19` 到 `d0876559` 这 13 条，是 2026-12-27 首次建立本文件时按 git 提交历史回填的；
+`1241ae78` 到 `59739190` 这 6 条，是在排查 devlog workflow 未触发期间手工补记的。
+时间均取自各提交的 committer date（UTC 换算为 `+08:00`），排列最新在上。自动化跑通后的条目由 workflow 生成。
