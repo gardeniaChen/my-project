@@ -10,6 +10,12 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 04:11:09 +08:00 · `f72a62d1`
+- **提交**：docs(novelgraph): 发布清单补 DEVLOG，PRD 里程碑与完成度对齐现状
+- **改动**：
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/docs/SOP.md`（修改）
+
 ## 2026-12-27 04:04:20 +08:00 · `f20e803f`
 - **提交**：style(devlog): 条目格式与手写保持一致（sha 反引号、中文状态词）
 - **改动**：
