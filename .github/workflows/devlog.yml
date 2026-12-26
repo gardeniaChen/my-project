@@ -1,8 +1,8 @@
 name: Devlog
 
 # 每次向 main 推送触及 novelgraph/** 的提交，自动往 novelgraph/docs/DEVLOG.md 追加一条时间戳记录。
-# 防自触发：本文件不在触发路径里 + 自己提交时带 [skip devlog] + 同 sha 条目去重。
-# 也可在 Actions 页手动 Run workflow，验证链路是否通。
+# 防自触发：本文件不在触发路径里 + 提交信息带 [skip devlog] 时脚本自行退出 + 同 sha 条目去重。
+# 注意：跳过判断写在脚本里，不用 job 级 if —— job 级 if 判假时 GitHub 会报 "No jobs were run"，没有日志可查。
 
 on:
   push:
@@ -23,11 +23,17 @@ concurrency:
 
 jobs:
   append:
-    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip devlog]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      - name: 环境信息
+        run: |
+          echo "event=${GITHUB_EVENT_NAME}"
+          echo "actor=${GITHUB_ACTOR}"
+          echo "sha=${GITHUB_SHA}"
+          echo "ref=${GITHUB_REF}"
+
       - name: 取出提交
         uses: actions/checkout@v4
         with:
@@ -40,6 +46,15 @@ jobs:
           set -euo pipefail
           DEVLOG="novelgraph/docs/DEVLOG.md"
           SHORT="${SHA:0:8}"
+          SUBJECT=$(git log -1 --format='%s' "$SHA")
+          echo "subject=$SUBJECT"
+
+          case "$SUBJECT" in
+            *"[skip devlog]"*)
+              echo "本次提交标记了 [skip devlog]，跳过"
+              exit 0
+              ;;
+          esac
 
           if [ ! -f "$DEVLOG" ]; then
             echo "::warning::$DEVLOG 不存在，跳过"
@@ -52,7 +67,6 @@ jobs:
           fi
 
           TS=$(TZ=Asia/Shanghai git log -1 --date=format-local:'%Y-%m-%d %H:%M:%S +08:00' --format='%cd' "$SHA")
-          SUBJECT=$(git log -1 --format='%s' "$SHA")
 
           {
             echo ""
@@ -94,4 +108,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add novelgraph/docs/DEVLOG.md
           git commit -m "docs(devlog): 记录 ${GITHUB_SHA:0:8} 的改动 [skip devlog]"
-          git push
+          git push origin HEAD:main
