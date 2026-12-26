@@ -66,9 +66,10 @@ docs(novelgraph): 补充 relation-types 字典
 2. 改动 + 自测
 3. `npm run build` 与 `npm run test:smoke` 必须通过
 4. 更新 `novelgraph/CHANGELOG.md`（`Unreleased` 段）
-5. 按仓库根 `.github/PULL_REQUEST_TEMPLATE.md` 填写，注明影响的应用
-6. Code Review：至少一名维护者
-7. 合并后删除源分支
+5. 确认 `docs/DEVLOG.md` 有对应条目：正常情况由 `devlog` workflow 自动追加；若运行失败或未触发，手工按同样格式补一条（`npm run build` 报错时也一样，日志不能断）
+6. 按仓库根 `.github/PULL_REQUEST_TEMPLATE.md` 填写，注明影响的应用
+7. Code Review：至少一名维护者
+8. 合并后删除源分支
 
 ### Review 检查表
 
@@ -78,6 +79,7 @@ docs(novelgraph): 补充 relation-types 字典
 - [ ] 不修改用户 Markdown 原文（v0.1.0 只读）
 - [ ] 新增设置项有默认值，老数据可加载
 - [ ] 文档与 CHANGELOG 已更新
+- [ ] `docs/DEVLOG.md` 有本次改动的条目（自动或手工）
 - [ ] 中文文案统一，无中英混杂
 - [ ] 节点 id 与路径处理兼容 Windows 反斜杠
 
@@ -103,8 +105,8 @@ npm version patch   # 或 minor / major
 
 # 3. 推送并打 tag（tag 带应用前缀，避免与其他应用冲突）
 git push origin main --follow-tags
-git tag novelgraph-v0.1.0
-git push origin novelgraph-v0.1.0
+git tag novelgraph-v0.2.0
+git push origin novelgraph-v0.2.0
 ```
 
 `my-project` 里可能有多个应用同时发版，因此 tag 统一用 `<app>-v<version>` 格式，不用裸 `v0.1.0`。
@@ -120,6 +122,8 @@ GitHub Release：
 - [ ] `manifest.json` 中 version 与 tag 一致
 - [ ] 用空仓库实测安装一遍
 - [ ] 老版本数据能正常打开
+- [ ] `docs/DEVLOG.md` 已覆盖本次发版涉及的全部改动（缺口要手工补齐）
+- [ ] `CHANGELOG.md` 的对应版本段已写好
 
 ## 7. 数据结构变更
 
@@ -144,7 +148,7 @@ GitHub Release：
 - 安装方式
 - 命令名称
 
-文档清单：`README.md`、`docs/PRD.md`、`docs/data-model.md`、`docs/relation-types.md`、`CHANGELOG.md`。
+文档清单：`README.md`、`docs/PRD.md`、`docs/data-model.md`、`docs/relation-types.md`、`docs/UPDATE.md`、`docs/DEVLOG.md`、`CHANGELOG.md`。
 
 ## 9. 测试清单（手动）
 
@@ -180,5 +184,16 @@ GitHub Release：
 
 - 每周扫一次 Issue 与 PR
 - 每月检查依赖安全与 Obsidian API 变更
-- 每次发版更新 CHANGELOG 与 README 功能列表
+- 每次发版更新 CHANGELOG、README 功能列表与 DEVLOG 缺口
 - 保持 `main` 可构建，坏掉的分支不超过一天
+
+## 13. 开发日志机制
+
+`docs/DEVLOG.md` 记录每次改动（过程），`CHANGELOG.md` 记录每个版本（结果），两者不重叠。
+
+- 触发：推送触及 `novelgraph/**` 到 `main`，`devlog.yml` 自动追加一条
+- 时间：取 git 提交时间，换算为 `+08:00`，不用文件写入时间
+- 去重：同 sha 只写一次；重复运行自动跳过
+- 防循环：bot 自己的提交带 `[skip devlog]`，脚本命中就 `exit 0`
+- 跳过判断在脚本里，不写在 job 级 `if`：job 级条件判假时 GitHub 只报“没有运行任何作业”，没有任何日志可查
+- 手工补写的条目插在 `<!-- DEVLOG:INSERT -->` 标记下方，保持最新在上
