@@ -498,3 +498,12 @@ interface RelationTypeDef {
 - 节点尺寸 = `22 + min(degree,12) * 1.9`，度数来自当前可见边
 - 交互：hover 邻域聚焦、tap 固定聚焦、缩放阈值收标签（节点 45%、边 85%）、zoom 12%~300%
 - 说明：插件的数据层（frontmatter relations / 类型注册表 / 关系注册表 / 正文链接通道）为自研，现成图谱插件无法直接套用；可替换的是渲染与布局内核，本版即替换该层
+
+### FR-27 实时物理仿真（v0.8.0，已实现）
+
+- 布局 `force`（默认）由 d3-force 持续模拟，Cytoscape 仅渲染；每 tick 同步节点坐标（跳过被固定节点）
+- 拖拽：`grab` 设 `fx/fy` + `alphaTarget(0.32)`；`drag` 同步指针位置；`free` 释放并 `alphaTarget(0)`
+- 力模型：`forceLink(distance=edgeLength, strength=attraction)`、`forceManyBody(-(220+(repulsion-1)*520))`、`forceCenter(0,0)`、`forceX/forceY(gravity*0.12)`、`forceCollide(sizeW/2+6)`
+- 边长为定值，不随关系权重变化
+- `force.animate=false` 时 `tick(320)` 一次定格
+- 物理模式不写布局记忆

@@ -9,6 +9,26 @@ try {
 import cytoscape, { Core, ElementDefinition } from "cytoscape";
 // @ts-ignore 官方未提供类型声明
 import fcose from "cytoscape-fcose";
+import {
+  forceCenter,
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  Simulation,
+  SimulationLinkDatum,
+  SimulationNodeDatum,
+} from "d3-force";
+
+interface ForceNode extends SimulationNodeDatum {
+  id: string;
+}
+
+interface ForceLink extends SimulationLinkDatum<ForceNode> {
+  id: string;
+}
 import type NovelGraphPlugin from "../main";
 import {
   GraphData,
@@ -40,6 +60,7 @@ export class NovelGraphView extends ItemView {
   private legendEl: HTMLElement;
   private relayoutTimer: number | null = null;
   private activeId: string | null = null;
+  private simulation: Simulation<ForceNode, ForceLink> | null = null;
 
   private filterType = "all";
   private filterRelation = "all";
@@ -174,6 +195,8 @@ export class NovelGraphView extends ItemView {
   async onClose(): Promise<void> {
     if (this.relayoutTimer) window.clearTimeout(this.relayoutTimer);
     this.relayoutTimer = null;
+    this.simulation?.stop();
+    this.simulation = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.cy?.destroy();
@@ -361,7 +384,8 @@ export class NovelGraphView extends ItemView {
       row.createSpan({ cls: "novelgraph-settings-label", text: "默认布局" });
       const sel = row.createEl("select");
       [
-        ["fcose", "力导向（推荐）"],
+        ["force", "物理仿真（可拖拽，推荐）"],
+        ["fcose", "力导向（一次性）"],
         ["cose", "力导向（经典）"],
         ["concentric", "同心圆"],
         ["breadthfirst", "层级"],
@@ -451,6 +475,8 @@ export class NovelGraphView extends ItemView {
     const data = this.lastData;
     if (!data) return;
 
+    this.simulation?.stop();
+    this.simulation = null;
     this.cy?.destroy();
     this.cy = null;
 
@@ -523,7 +549,9 @@ export class NovelGraphView extends ItemView {
     };
 
     const elements: ElementDefinition[] = [];
-    visibleNodes.forEach((node) => {
+    const seeded = this.plugin.settings.defaultLayout === "force";
+    const seedRadius = Math.max(140, Math.sqrt(visibleNodes.length) * 72);
+    visibleNodes.forEach((node, index) => {
       const saved = this.plugin.layout[node.id];
       const size = sizeOf(node.id);
       const def = findNodeType(this.plugin.settings.nodeTypes, node.type);
@@ -539,7 +567,14 @@ export class NovelGraphView extends ItemView {
           sizeH: Math.round(size * ratio),
           degree: degreeOf.get(node.id) ?? 0,
         },
-        position: saved ? { x: saved.x, y: saved.y } : undefined,
+        position: saved
+          ? { x: saved.x, y: saved.y }
+          : seeded
+          ? {
+              x: Math.cos((index / Math.max(visibleNodes.length, 1)) * Math.PI * 2) * seedRadius,
+              y: Math.sin((index / Math.max(visibleNodes.length, 1)) * Math.PI * 2) * seedRadius,
+            }
+          : undefined,
       });
     });
 
@@ -703,6 +738,10 @@ export class NovelGraphView extends ItemView {
 
     this.bindEvents();
 
+    if (this.plugin.settings.defaultLayout === "force") {
+      this.startSimulation();
+    }
+
     this.renderLegend(visibleNodes);
 
     const stats = `${visibleNodes.length} 个节点 · ${edges.length} 条关系`;
@@ -719,6 +758,10 @@ export class NovelGraphView extends ItemView {
     }
 
     const force = this.plugin.settings.force;
+    // 物理仿真模式：Cytoscape 不做布局，位置交给 d3-force 持续计算
+    if (this.plugin.settings.defaultLayout === "force") {
+      return { name: "preset", fit: false } as cytoscape.LayoutOptions;
+    }
     const animate = force.animate;
     const motion = animate
       ? { animate: true, animationDuration: 420, animationEasing: "ease-out-cubic" }
@@ -779,6 +822,94 @@ export class NovelGraphView extends ItemView {
     } as cytoscape.LayoutOptions;
   }
 
+  /**
+   * 实时力导向：d3-force 持续跑物理，Cytoscape 只负责画。
+   * 这样拖一个节点时其余节点会被弹簧牵着走、松手有回弹，和核心图谱手感一致。
+   */
+  private startSimulation(): void {
+    const cy = this.cy;
+    if (!cy) return;
+
+    const force = this.plugin.settings.force;
+    const nodes: ForceNode[] = [];
+    cy.nodes().forEach((node) => {
+      const position = node.position();
+      nodes.push({ id: node.id(), x: position.x, y: position.y });
+    });
+    const links: ForceLink[] = [];
+    cy.edges().forEach((edge) => {
+      links.push({
+        id: edge.id(),
+        source: edge.data("source"),
+        target: edge.data("target"),
+      });
+    });
+
+    const clamp = (value: number, min: number, max: number) =>
+      Math.min(Math.max(value, min), max);
+
+    const simulation = forceSimulation<ForceNode>(nodes)
+      .force(
+        "link",
+        forceLink<ForceNode, ForceLink>(links)
+          .id((node) => node.id)
+          // 边长固定，不随权重变
+          .distance(clamp(force.edgeLength, 60, 400))
+          .strength(0.08 + (clamp(force.attraction, 1, 5) - 1) * 0.2)
+      )
+      .force(
+        "charge",
+        forceManyBody<ForceNode>().strength(
+          -(220 + (clamp(force.repulsion, 1, 5) - 1) * 520)
+        )
+      )
+      .force("center", forceCenter(0, 0).strength(0.06))
+      .force("x", forceX<ForceNode>(0).strength(clamp(force.gravity, 0, 1) * 0.12))
+      .force("y", forceY<ForceNode>(0).strength(clamp(force.gravity, 0, 1) * 0.12))
+      .force(
+        "collide",
+        forceCollide<ForceNode>().radius((node) => {
+          const el = cy.getElementById(node.id);
+          const size = Number(el.data("sizeW") ?? 30);
+          return size / 2 + 6;
+        })
+      )
+      .velocityDecay(0.34)
+      .alphaDecay(0.028);
+
+    // 被拖拽固定的节点（fx/fy 有值）不受物理摆布
+    simulation.on("tick", () => {
+      cy.batch(() => {
+        nodes.forEach((node) => {
+          if (node.fx != null || node.fy != null) return;
+          const el = cy.getElementById(node.id);
+          if (!el.empty()) el.position({ x: node.x ?? 0, y: node.y ?? 0 });
+        });
+      });
+    });
+
+    this.simulation = simulation;
+    simulation.alpha(1).restart();
+
+    if (!force.animate) {
+      // 关掉动效：算完直接定住，不持续 tick
+      simulation.tick(320);
+      simulation.stop();
+      cy.batch(() => {
+        nodes.forEach((node) => {
+          const el = cy.getElementById(node.id);
+          if (!el.empty()) el.position({ x: node.x ?? 0, y: node.y ?? 0 });
+        });
+      });
+      cy.fit(undefined, 56);
+    }
+
+    // 跑热之后自动适配一次视口
+    window.setTimeout(() => {
+      if (this.cy && this.simulation === simulation) this.cy.fit(undefined, 56);
+    }, 520);
+  }
+
   /** 拖滑块时防抖，松手 320ms 后再重排，避免每帧重算 */
   private queueRelayout(): void {
     if (this.relayoutTimer) window.clearTimeout(this.relayoutTimer);
@@ -791,6 +922,10 @@ export class NovelGraphView extends ItemView {
   /** 力度调整后平滑重排（忽略已保存的拖动位置） */
   private relayout(): void {
     if (!this.cy) return;
+    if (this.plugin.settings.defaultLayout === "force") {
+      this.startSimulation();
+      return;
+    }
     const nodes = this.lastData?.nodes ?? [];
     const opt = this.buildLayoutOption(nodes, true);
     this.cy.layout(opt).run();
@@ -866,6 +1001,41 @@ export class NovelGraphView extends ItemView {
     if (!this.cy) return;
     const cy = this.cy;
 
+    // 拖拽：固定被拖节点，其余节点被弹簧牵着走；松手释放产生回弹
+    const forceNodeOf = (id: string): ForceNode | undefined =>
+      this.simulation?.nodes().find((node) => node.id === id);
+
+    cy.on("grab", "node", (evt) => {
+      if (!this.simulation) return;
+      const position = evt.target.position();
+      const node = forceNodeOf(evt.target.id());
+      if (node) {
+        node.fx = position.x;
+        node.fy = position.y;
+      }
+      this.simulation.alphaTarget(0.32).restart();
+    });
+
+    cy.on("drag", "node", (evt) => {
+      if (!this.simulation) return;
+      const position = evt.target.position();
+      const node = forceNodeOf(evt.target.id());
+      if (node) {
+        node.fx = position.x;
+        node.fy = position.y;
+      }
+    });
+
+    cy.on("free", "node", (evt) => {
+      if (!this.simulation) return;
+      const node = forceNodeOf(evt.target.id());
+      if (node) {
+        node.fx = null;
+        node.fy = null;
+      }
+      this.simulation.alphaTarget(0);
+    });
+
     // hover：节点轻微放大、相连边提亮
     // 缩得太小时收起标签，观感接近核心图谱
     const applyZoomLabels = () => {
@@ -918,6 +1088,8 @@ export class NovelGraphView extends ItemView {
 
     // 保存节点坐标
     cy.on("dragfree", "node", () => {
+      // 物理模式下位置由仿真决定，不写死到记忆里
+      if (this.plugin.settings.defaultLayout === "force") return;
       if (!this.plugin.settings.persistLayout) return;
       cy.nodes().forEach((n) => {
         const pos = n.position();
