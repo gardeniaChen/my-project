@@ -46,8 +46,10 @@ export interface NodeTypeDef {
   id: string;
   /** 界面上显示的名字 */
   label: string;
-  /** 该类笔记所在目录（仓库相对路径），留空表示不扫描 */
-  dir: string;
+  /** 该类笔记所在目录（仓库相对路径，可多个，递归扫描子文件夹）。空数组表示不限定 */
+  dirs: string[];
+  /** @deprecated v0.3.3 及更早的单目录字段，仅在迁移时读取 */
+  dir?: string;
   /** 节点颜色，十六进制 */
   color: string;
   shape: NodeShape;
@@ -64,7 +66,7 @@ export const DEFAULT_NODE_TYPES: NodeTypeDef[] = [
   {
     id: "character",
     label: "人物",
-    dir: "小说/人物",
+    dirs: [],
     color: "#4c8bf5",
     shape: "ellipse",
     weight: 50,
@@ -74,7 +76,7 @@ export const DEFAULT_NODE_TYPES: NodeTypeDef[] = [
   {
     id: "faction",
     label: "势力",
-    dir: "小说/势力",
+    dirs: [],
     color: "#e0a13a",
     shape: "round-rectangle",
     weight: 50,
@@ -84,7 +86,7 @@ export const DEFAULT_NODE_TYPES: NodeTypeDef[] = [
   {
     id: "location",
     label: "地点",
-    dir: "小说/地点",
+    dirs: [],
     color: "#3aa86b",
     shape: "diamond",
     weight: 50,
@@ -94,7 +96,7 @@ export const DEFAULT_NODE_TYPES: NodeTypeDef[] = [
   {
     id: "event",
     label: "事件",
-    dir: "小说/事件",
+    dirs: [],
     color: "#a56bd4",
     shape: "triangle",
     weight: 50,
@@ -127,7 +129,9 @@ export function nodeTypeShape(types: NodeTypeDef[], id: string): NodeShape {
 }
 
 export function nodeTypeDir(types: NodeTypeDef[], id: string): string {
-  return findNodeType(types, id)?.dir ?? "";
+  const def = findNodeType(types, id);
+  if (!def) return "";
+  return normalizeDirs(def)[0] ?? "";
 }
 
 /** 新建节点时的默认类型：第一个未隐藏的类型 */
@@ -214,6 +218,8 @@ export interface NovelGraphSettings {
   includeBodyLinks: boolean;
   /** 是否自动补全反向关系 */
   autoReverse: boolean;
+  /** 图谱根目录（仓库相对路径）。留空 = 整个仓库；类型一律由 frontmatter.type 决定 */
+  graphRoot: string;
   defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
   /** 节点默认是否显示别名 */
   showAlias: boolean;
@@ -232,12 +238,34 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   edgeWidthByWeight: true,
   includeBodyLinks: true,
   autoReverse: true,
+  graphRoot: "",
   defaultLayout: "cose",
   showAlias: false,
   showIsolated: true,
-  exportFolder: "小说/导出",
+  exportFolder: "",
   persistLayout: true,
 };
+
+/** v0.3.3 里我预设过的目录，用户没主动改过就不该继续生效 */
+const SHIPPED_DEFAULT_DIRS = ["小说/人物", "小说/势力", "小说/地点", "小说/事件"];
+
+/** 把任意形态的目录配置规整成去空、去重的数组；旧 dir 字段一并读取 */
+export function normalizeDirs(type: NodeTypeDef): string[] {
+  const raw: string[] = [];
+  if (Array.isArray(type.dirs)) raw.push(...type.dirs);
+  if (typeof type.dir === "string") raw.push(type.dir);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const clean = String(item ?? "").trim().replace(/^\/+|\/+$/g, "");
+    if (!clean || seen.has(clean)) continue;
+    // 我早期预设、用户没替换过的路径直接丢弃，由用户自己选
+    if (SHIPPED_DEFAULT_DIRS.includes(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
 
 /**
  * 迁移旧版设置：v0.2.x 的四个目录字段合并进 nodeTypes。
@@ -265,19 +293,21 @@ export function migrateSettings(
     event: raw.eventFolder as string | undefined,
   };
 
-  next.nodeTypes = next.nodeTypes.map((t) =>
-    legacyDirs[t.id] !== undefined ? { ...t, dir: legacyDirs[t.id] as string } : t
-  );
+  next.nodeTypes = next.nodeTypes.map((t) => ({
+    ...t,
+    dirs: normalizeDirs(t),
+  }));
 
   // 补上旧版本存在、但新配置里缺失的内置类型（例如用户曾在旧版本升级过）
   for (const def of DEFAULT_NODE_TYPES) {
     if (!next.nodeTypes.some((t) => t.id === def.id)) {
-      next.nodeTypes.push({
-        ...def,
-        dir: legacyDirs[def.id] !== undefined ? (legacyDirs[def.id] as string) : def.dir,
-      });
+      next.nodeTypes.push({ ...def, dirs: [] });
     }
   }
+
+  next.nodeTypes.forEach((t) => {
+    delete (t as unknown as Record<string, unknown>).dir;
+  });
 
   delete (next as unknown as Record<string, unknown>).characterFolder;
   delete (next as unknown as Record<string, unknown>).factionFolder;

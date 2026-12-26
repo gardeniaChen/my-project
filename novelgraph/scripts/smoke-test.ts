@@ -84,7 +84,7 @@ const app = makeApp([
   { path: "散落/林玄副本.md", meta: { type: "character", name: "林玄副本" } },
 ]);
 
-const data = buildGraph(app, { ...DEFAULT_SETTINGS });
+const data = buildGraph(app, { ...DEFAULT_SETTINGS, graphRoot: "小说" });
 
 console.log("\n[1] 节点收录");
 assert(data.nodes.length === 6, "只收录 6 个图谱节点，排除无关笔记");
@@ -124,20 +124,24 @@ assert(
   "目标缺失时不产生边"
 );
 
-console.log("\n[6] 目录口径");
+console.log("\n[6] 扫描范围口径");
+const vaultWide = buildGraph(app, { ...DEFAULT_SETTINGS });
+assert(
+  vaultWide.nodes.some((node) => node.name === "林玄副本"),
+  "根目录留空（全库）时，目录外的笔记也能进图"
+);
 assert(
   data.nodes.some((node) => node.name === "林玄副本") === false,
-  "目录之外的文件即使写了 type 也不进图"
+  "限定根目录为 小说 后，目录外笔记被排除"
 );
-const narrowed = buildGraph(app, {
-  ...DEFAULT_SETTINGS,
-  nodeTypes: DEFAULT_SETTINGS.nodeTypes.map((t) =>
-    t.id === "character" ? { ...t, dir: "小说/人物/子目录" } : t
-  ),
-});
+const characterOnly = buildGraph(app, { ...DEFAULT_SETTINGS, graphRoot: "小说/人物" });
 assert(
-  narrowed.nodes.every((node) => node.type !== "character"),
-  "改窄目录后该类节点随之消失，说明扫描完全跟目录走"
+  characterOnly.nodes.length > 0 && characterOnly.nodes.every((node) => node.type === "character"),
+  "根目录换成 小说/人物 后只剩人物，说明范围完全跟目录走"
+);
+assert(
+  data.nodes.every((node) => node.type !== ""),
+  "没有 frontmatter.type 的笔记不会变成节点"
 );
 
 console.log("\n[5] 正文链接通道");
@@ -146,7 +150,11 @@ const bodyEdge = data.edges.find(
 );
 assert(!!bodyEdge && bodyEdge.type === "related_to", "正文 [[林昭]] 生成 related_to 边");
 assert(!!bodyEdge?.bodyLink, "该边标记为正文链接，不可在 Frontmatter 编辑");
-const noBody = buildGraph(app, { ...DEFAULT_SETTINGS, includeBodyLinks: false });
+const noBody = buildGraph(app, {
+  ...DEFAULT_SETTINGS,
+  graphRoot: "小说",
+  includeBodyLinks: false,
+});
 assert(
   noBody.edges.every((edge) => !edge.bodyLink),
   "关掉开关后不再产生正文链接边"

@@ -391,9 +391,9 @@ export class NovelGraphView extends ItemView {
       tip.createEl("strong", { text: "这个范围里没有节点" });
       tip.createEl("p", {
         text:
-          "图谱只扫描「节点类型」里配置的文件夹（含子文件夹）。先确认目录选对了，再点刷新。",
+          "图谱只把写了 frontmatter.type 的笔记当作节点。先选一个图谱根目录（或留空扫全库），再点刷新。",
       });
-      const openBtn = tip.createEl("button", { text: "去设置目录" });
+      const openBtn = tip.createEl("button", { text: "去设置扫描范围" });
       openBtn.onclick = () => this.openPluginSettings();
       this.statusEl.setText("");
       this.detailEl.empty();

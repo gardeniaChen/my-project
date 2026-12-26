@@ -1,10 +1,11 @@
-import { App, PluginSettingTab, Setting, normalizePath } from "obsidian";
+import { App, PluginSettingTab, Setting, setIcon } from "obsidian";
 import type NovelGraphPlugin from "../main";
 import {
   DEFAULT_SETTINGS,
   NODE_SHAPE_LABEL,
   NODE_SHAPES,
   NodeShape,
+  NodeTypeDef,
   NovelGraphSettings,
 } from "../types";
 import {
@@ -34,8 +35,8 @@ export class NovelGraphSettingTab extends PluginSettingTab {
     containerEl.createEl("h2", { text: "NovelGraph 设置" });
     containerEl.createEl("p", {
       text:
-        "每个节点类型绑定一个文件夹：只扫描这些文件夹（含子文件夹）里的 md，其他笔记一律不进图。" +
-        "点右侧文件夹图标可选，也可直接输入仓库相对路径。留空表示该类型不扫描。",
+        "只需选一个图谱根目录：插件扫描该文件夹（含子文件夹）里的全部笔记。" +
+        "每个笔记属于哪一类，完全由 frontmatter 的 type 字段决定，不看它在哪个目录。",
       cls: "setting-item-description",
     });
 
@@ -145,41 +146,86 @@ relations:
     });
   }
 
-  /** 扫描诊断：每个类型的目录是否存在、扫到多少 md，以及全图规模 */
+  /** 扫描范围（单一根目录）+ 各类节点统计 */
   private renderScanSummary(containerEl: HTMLElement): void {
-    const mdFiles = this.app.vault.getMarkdownFiles();
+    const s = this.plugin.settings;
     const data = this.plugin.getGraph();
+
+    new Setting(containerEl)
+      .setName("图谱根目录")
+      .setDesc(
+        "只扫这个文件夹（含子文件夹）。留空 = 整个仓库。类型只认 frontmatter 的 type，" +
+          "没写 type 的笔记不会进图。"
+      )
+      .addText((text) =>
+        text
+          .setPlaceholder("留空 = 整个仓库")
+          .setValue(s.graphRoot)
+          .onChange(async (value) => {
+            s.graphRoot = value.trim().replace(/^\/+|\/+$/g, "");
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          })
+      )
+      .addExtraButton((button) =>
+        button
+          .setIcon("folder-open")
+          .setTooltip("选择文件夹")
+          .onClick(() => {
+            new FolderSuggestModal(this.app, async (path) => {
+              s.graphRoot = path;
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+              this.display();
+            }, "选择图谱根目录").open();
+          })
+      )
+      .addExtraButton((button) =>
+        button
+          .setIcon("rotate-ccw")
+          .setTooltip("清空，回到整个仓库")
+          .onClick(async () => {
+            s.graphRoot = "";
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+            this.display();
+          })
+      );
 
     const box = containerEl.createDiv({ cls: "novelgraph-scan-summary" });
     box.createEl("div", {
-      text: `当前识别：${data.nodes.length} 个节点、${data.edges.length} 条关系`,
+      text: `扫描范围：${s.graphRoot || "整个仓库"}　·　识别 ${data.nodes.length} 个节点、${data.edges.length} 条关系`,
       cls: "novelgraph-scan-title",
     });
 
-    this.plugin.settings.nodeTypes.forEach((type) => {
+    s.nodeTypes.forEach((type) => {
+      const count = data.nodes.filter((node) => node.type === type.id).length;
       const row = box.createDiv({ cls: "novelgraph-scan-row" });
-      const dir = normalizePath((type.dir || "").replace(/^\/+|\/+$/g, ""));
-      let stateText = "";
-      let count = 0;
-      if (!dir) {
-        stateText = "目录未设置，不扫描";
-      } else {
-        const exists = !!this.app.vault.getAbstractFileByPath(dir);
-        count = mdFiles.filter((file) => file.path.startsWith(dir + "/")).length;
-        stateText = exists ? `${count} 个 md` : "目录不存在";
-      }
       row.createEl("span", { text: type.label, cls: "novelgraph-scan-label" });
-      row.createEl("span", {
-        text: dir ? dir : "（空）",
-        cls: "novelgraph-scan-dir",
-      });
-      const badge = row.createEl("span", { text: stateText, cls: "novelgraph-scan-count" });
+      row.createEl("span", { text: `type: ${type.id}`, cls: "novelgraph-scan-dir" });
+      const badge = row.createEl("span", { text: `${count} 个节点`, cls: "novelgraph-scan-count" });
       if (count === 0) badge.addClass("is-warning");
     });
 
+    const known = new Set(s.nodeTypes.map((type) => type.id));
+    const unknown = data.nodes.filter((node) => !known.has(node.type));
+    if (unknown.length > 0) {
+      const line = box.createDiv({ cls: "novelgraph-scan-row" });
+      line.createEl("span", { text: "未注册类型", cls: "novelgraph-scan-label" });
+      line.createEl("span", {
+        text: [...new Set(unknown.map((node) => node.type))].join("、"),
+        cls: "novelgraph-scan-dir",
+      });
+      const badge = line.createEl("span", {
+        text: `${unknown.length} 个节点`,
+        cls: "novelgraph-scan-count is-warning",
+      });
+      badge.setAttribute("title", "在「节点类型」里新建同 id 的类型即可正常配色");
+    }
+
     new Setting(containerEl)
       .setName("重新扫描")
-      .setDesc("改完目录后强制重建索引并刷新已打开的图谱视图。")
+      .setDesc("改完根目录后重建索引并刷新已打开的图谱视图。")
       .addButton((button) =>
         button.setButtonText("立即刷新").onClick(async () => {
           await this.plugin.refreshViews();
@@ -188,18 +234,20 @@ relations:
       );
   }
 
-  /** 节点类型注册表管理区：显示名 / 目录 / 颜色 / 形状 / 显示隐藏 / 删除 */
+  /** 节点类型注册表管理区：显示名 / 多个扫描目录 / 颜色 / 形状 / 显示隐藏 / 删除 */
   private renderNodeTypes(containerEl: HTMLElement): void {
     containerEl.createEl("h3", { text: "节点类型" });
     containerEl.createEl("p", {
       text:
         "type 是写进 Frontmatter 的稳定标识，创建后不可修改；内置类型只能隐藏不能删除。" +
-        "隐藏的类型不扫描、不进图，但笔记文件会原样保留。",
+        "类型不需要绑目录——笔记写在仓库哪里都行，只要 frontmatter 的 type 对上就会归到这一类。",
       cls: "setting-item-description",
     });
 
     this.plugin.settings.nodeTypes.forEach((type) => {
-      const setting = new Setting(containerEl)
+      const card = containerEl.createDiv({ cls: "novelgraph-type-card" });
+
+      const setting = new Setting(card)
         .setName(`${type.label}　·　type: ${type.id}${type.builtin ? "（内置）" : ""}`)
         .addText((text) =>
           text
@@ -209,29 +257,6 @@ relations:
               type.label = value.trim() || type.id;
               await this.plugin.saveSettings();
               await this.plugin.refreshViews();
-            })
-        )
-        .addText((text) =>
-          text
-            .setPlaceholder("扫描目录")
-            .setValue(type.dir)
-            .onChange(async (value) => {
-              type.dir = value.trim().replace(/^\/+|\/+$/g, "");
-              await this.plugin.saveSettings();
-              await this.plugin.refreshViews();
-            })
-        )
-        .addExtraButton((button) =>
-          button
-            .setIcon("folder-open")
-            .setTooltip("选择文件夹")
-            .onClick(() => {
-              new FolderSuggestModal(this.app, async (path) => {
-                type.dir = path;
-                await this.plugin.saveSettings();
-                await this.plugin.refreshViews();
-                this.display();
-              }).open();
             })
         )
         .addColorPicker((picker) =>
@@ -264,10 +289,10 @@ relations:
         button
           .setIcon("trash")
           .setTooltip(type.builtin ? "内置类型不可删除，请用左侧开关隐藏" : "删除该类型")
-          .setDisabled(type.builtin)
           .onClick(async () => {
+            if (type.builtin) return;
             this.plugin.settings.nodeTypes = this.plugin.settings.nodeTypes.filter(
-              (t) => t.id !== type.id
+              (item) => item.id !== type.id
             );
             await this.plugin.saveSettings();
             await this.plugin.refreshViews();
@@ -275,17 +300,15 @@ relations:
           })
       );
 
-      if (type.hidden) setting.settingEl.addClass("novelgraph-type-hidden");
     });
 
     new Setting(containerEl)
-      .setName("添加节点类型")
-      .setDesc("自定义 type 值、目录、颜色与形状，与内置类型同等对待")
+      .setName("新增节点类型")
+      .setDesc("例如「法器」「功法」，只配配色和形状，不涉及目录。")
       .addButton((button) =>
-        button
-          .setButtonText("添加")
-          .setCta()
-          .onClick(() => new NewTypeModal(this.app, this.plugin, () => this.display()).open())
+        button.setButtonText("新建类型").onClick(() => {
+          new NewTypeModal(this.app, this.plugin, () => this.display()).open();
+        })
       );
   }
 

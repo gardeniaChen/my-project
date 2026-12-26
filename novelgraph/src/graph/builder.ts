@@ -1,4 +1,4 @@
-import { App, TFile } from "obsidian";
+import { App, TFile, normalizePath } from "obsidian";
 import {
   findNodeType,
   GraphData,
@@ -51,12 +51,10 @@ export function resolveTarget(
 
 /** 收集所有候选文件 */
 export function collectFiles(app: App, settings: NovelGraphSettings): TFile[] {
-  // 隐藏类型也参与目录收集：隐藏只是不渲染，同目录下可能还有可见类型
-  const folders = settings.nodeTypes.map((t) => t.dir).filter(Boolean);
-
+  const root = normalizePath((settings.graphRoot || "").replace(/^\/+|\/+$/g, ""));
   const files: TFile[] = [];
   for (const file of app.vault.getMarkdownFiles()) {
-    if (isGraphFile(app, file, folders)) files.push(file);
+    if (isGraphFile(file, root)) files.push(file);
   }
   return files;
 }

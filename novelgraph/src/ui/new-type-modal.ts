@@ -13,15 +13,14 @@ import {
  */
 export class NewTypeModal extends Modal {
   plugin: NovelGraphPlugin;
-  onDone: () => void;
+  private onDone?: () => void;
 
   private id = "";
   private label = "";
-  private dir = "";
   private color = "#8a8a8a";
   private shape: NodeShape = "ellipse";
 
-  constructor(app: App, plugin: NovelGraphPlugin, onDone: () => void) {
+  constructor(app: App, plugin: NovelGraphPlugin, onDone?: () => void) {
     super(app);
     this.plugin = plugin;
     this.onDone = onDone;
@@ -50,15 +49,6 @@ export class NewTypeModal extends Modal {
       .setDesc("图谱与筛选栏上看到的名称")
       .addText((text) =>
         text.setPlaceholder("例如 道具").onChange((value) => (this.label = value.trim()))
-      );
-
-    new Setting(contentEl)
-      .setName("目录")
-      .setDesc("该类笔记所在目录，留空表示暂不扫描")
-      .addText((text) =>
-        text
-          .setPlaceholder("例如 小说/道具")
-          .onChange((value) => (this.dir = value.trim().replace(/^\/+|\/+$/g, "")))
       );
 
     new Setting(contentEl)
@@ -96,7 +86,7 @@ export class NewTypeModal extends Modal {
     const def: NodeTypeDef = {
       id,
       label: this.label || id,
-      dir: this.dir,
+      dirs: [],
       color: this.color,
       shape: this.shape,
       weight: 50,
@@ -109,7 +99,7 @@ export class NewTypeModal extends Modal {
     await this.plugin.refreshViews();
     new Notice(`已添加类型：${def.label}（${def.id}）`);
     this.close();
-    this.onDone();
+    this.onDone?.();
   }
 
   onClose(): void {

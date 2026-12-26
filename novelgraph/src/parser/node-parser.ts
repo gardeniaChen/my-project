@@ -71,13 +71,11 @@ export function normalizeRelations(value: unknown): Relation[] {
 }
 
 /** 判断一个文件是否是图谱节点 */
-export function isGraphFile(app: App, file: TFile, folders: string[]): boolean {
-  // 口径：只认配置的目录（递归子文件夹）。frontmatter 里写了 type 但文件不在目录内，不进图
-  const parents = folders
-    .map((folder) => normalizePath(folder).replace(/\/$/, ""))
-    .filter((folder) => folder.length > 0);
-  if (!parents.length) return false;
-  return parents.some((folder) => file.path.startsWith(folder + "/"));
+export function isGraphFile(file: TFile, root: string): boolean {
+  // 根目录为空表示扫全库；非空则只认该目录（递归子文件夹）
+  const base = normalizePath((root || "").replace(/\/$/, ""));
+  if (!base) return true;
+  return file.path === base || file.path.startsWith(base + "/");
 }
 
 /** 解析单个文件为节点 */
@@ -87,12 +85,10 @@ export function parseNode(app: App, file: TFile): NovelNode | null {
   const basename = file.basename;
   const pathWithoutExt = file.path.replace(/\.md$/i, "");
 
-  // 类型取值来自插件内的类型注册表；缺失或空白时落到第一个内置类型
+  // 口径：类型完全由 frontmatter.type 决定，没写 type 的笔记不是节点
   const rawType = frontmatter?.type;
-  const type =
-    rawType != null && String(rawType).trim()
-      ? String(rawType).trim()
-      : DEFAULT_NODE_TYPES[0].id;
+  const type = rawType != null ? String(rawType).trim() : "";
+  if (!type) return null;
 
   const name =
     (frontmatter?.name as string) ??

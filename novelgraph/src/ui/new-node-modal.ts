@@ -7,8 +7,9 @@ import {
   visibleNodeTypes,
 } from "../types";
 
-function folderForType(types: NodeTypeDef[], type: string): string {
-  return nodeTypeDir(types, type);
+function folderForType(types: NodeTypeDef[], type: string, root: string): string {
+  // 类型不再绑目录：优先用类型自定义的落盘子目录，否则跟随图谱根目录，其次仓库根
+  return nodeTypeDir(types, type) || root || "";
 }
 
 function buildTemplate(name: string, type: string): string {
@@ -80,13 +81,14 @@ export class NewNodeModal extends Modal {
       return;
     }
 
-    const folder = folderForType(this.plugin.settings.nodeTypes, this.type);
-    if (!folder) {
-      new Notice("请先在设置中配置该类型的目录");
-      return;
-    }
-
-    const path = normalizePath(`${folder}/${name.replace(/[\\/:*?"<>|]/g, "")}.md`);
+    const folder = folderForType(
+      this.plugin.settings.nodeTypes,
+      this.type,
+      this.plugin.settings.graphRoot
+    );
+    const safeName = name.replace(/[\\/:*?"<>|]/g, "");
+    // 没配根目录也没配子目录时，落在仓库根
+    const path = normalizePath(folder ? `${folder}/${safeName}.md` : `${safeName}.md`);
 
     const existing = this.app.vault.getAbstractFileByPath(path);
     if (existing instanceof TFile) {
@@ -97,9 +99,11 @@ export class NewNodeModal extends Modal {
     }
 
     // 目录不存在时先创建
-    const folderPath = normalizePath(folder);
-    if (!this.app.vault.getAbstractFileByPath(folderPath)) {
-      await this.app.vault.createFolder(folderPath).catch(() => undefined);
+    if (folder) {
+      const folderPath = normalizePath(folder);
+      if (!this.app.vault.getAbstractFileByPath(folderPath)) {
+        await this.app.vault.createFolder(folderPath).catch(() => undefined);
+      }
     }
 
     const file = await this.app.vault.create(path, buildTemplate(name, this.type));
