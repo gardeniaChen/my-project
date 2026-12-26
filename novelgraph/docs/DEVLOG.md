@@ -10,6 +10,20 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 06:15:00 +08:00 · `552d8a29`
+- **提交**：feat(novelgraph): 正文 wikilink 也进图（双通道关系）
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/graph/builder.ts`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 06:04:48 +08:00 · `b9728d54`
 - **提交**：chore(release): 0.3.1 —— 视图内设置浮层 + 面板内编辑关系
 - **改动**：
