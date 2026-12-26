@@ -140,7 +140,7 @@ novelgraph/
 │     ├─ settings-tab.ts      设置面板
 │     └─ new-node-modal.ts    新建节点弹窗
 ├─ templates/                 四类节点模板，可直接复制进仓库
-├─ docs/                      PRD、SOP、数据模型、关系字典、更新机制
+├─ docs/                      PRD、SOP、数据模型、关系字典、更新机制、开发日志
 ├─ scripts/                   冒烟测试与 Obsidian API 替身
 ├─ manifest.json
 ├─ package.json
@@ -167,6 +167,7 @@ npm run test:smoke # 不启动 Obsidian，用假 Vault 验证解析与反向关�
 | --- | --- | --- |
 | `build-novelgraph.yml` | push 改 `novelgraph/**`、PR | 类型检查 → 构建 → 冒烟测试 → 产物自检 → 上传 Artifact（保留 30 天） |
 | `release-novelgraph.yml` | push `novelgraph-v*` 或纯版本 tag | 构建 + 校验版本一致性 → 创建 Release 并挂三件套 |
+| `devlog.yml` | push 改 `novelgraph/**` | 把本次提交的时间、类型与改动文件清单追加进 `docs/DEVLOG.md` |
 
 发版命令：
 
@@ -189,13 +190,14 @@ git push origin novelgraph-v0.2.0
 - [数据模型与模板](docs/data-model.md)
 - [关系类型字典](docs/relation-types.md)
 - [更新与维护机制](docs/UPDATE.md)
+- [开发日志（按提交自动记录）](docs/DEVLOG.md)
 - [贡献指南](CONTRIBUTING.md)
 - [更新日志](CHANGELOG.md)
 
 ## 已知限制
 
 - 0.2.0 以读取和展示为主，关系仍需在 Frontmatter 里手写
-- 图谵布局算法来自 Cytoscape，超大仓库（数千节点）建议先按类型或人物聚焦
+- 图谱布局算法来自 Cytoscape，超大仓库（数千节点）建议先按类型或人物聚焦
 - 手机端可运行，但详情面板为简化布局
 - 未使用 Obsidian 核心图谱内部 API，因此不会因核心图谱升级而失效，但也不会自动继承它的新特性
 
