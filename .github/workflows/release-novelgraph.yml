@@ -1,14 +1,29 @@
 name: NovelGraph Release
 
-# 推送 tag 时自动构建并发布，三件套作为附件
-# 两种 tag 都支持：
-#   novelgraph-v0.2.0   —— 多应用共存推荐
-#   0.2.0              —— 进 Obsidian 社区市场时必须用这种
+# 两种触发方式：
+#   1. 推送 tag（novelgraph-v0.2.0 或裸 0.2.0）
+#   2. 在 Actions 页手动 Run workflow：自动建 tag + 发 Release，无需本地 git
+#
+# 幂等：目标 Release 已存在时只覆盖附件（--clobber），不会因重复点击失败。
+
 on:
   push:
     tags:
       - "novelgraph-v*"
       - "[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "版本号，必须与 novelgraph/manifest.json 一致，例如 0.2.0"
+        required: true
+        default: "0.2.0"
+      tag_style:
+        description: "tag 形式"
+        type: choice
+        default: prefixed
+        options:
+          - prefixed   # novelgraph-v0.2.0，多应用共存推荐
+          - bare       # 0.2.0，进 Obsidian 社区市场时必须用这种
 
 permissions:
   contents: write
@@ -21,6 +36,8 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 安装 Node 20
         uses: actions/setup-node@v4
@@ -45,15 +62,30 @@ jobs:
         working-directory: novelgraph
         run: npm run test:smoke
 
-      - name: 校验 tag 与 manifest 版本一致
+      - name: 确定版本与 tag
         run: |
-          TAG="$GITHUB_REF_NAME"
-          VERSION="${TAG#novelgraph-v}"
-          VERSION="${VERSION#v}"
+          set -eu
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            if [ "${{ inputs.tag_style }}" = "bare" ]; then
+              TAG="$VERSION"
+            else
+              TAG="novelgraph-v$VERSION"
+            fi
+          else
+            TAG="$GITHUB_REF_NAME"
+            VERSION="${TAG#novelgraph-v}"
+            VERSION="${VERSION#v}"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "tag=$TAG version=$VERSION"
+
+      - name: 校验版本与 manifest 一致
+        run: |
+          set -eu
           MANIFEST=$(node -p "require('./novelgraph/manifest.json').version")
-
-          echo "tag=$TAG 解析出版本=$VERSION manifest=$MANIFEST"
-
+          echo "tag 版本=$VERSION manifest=$MANIFEST"
           if [ "$VERSION" != "$MANIFEST" ]; then
             echo "::error title=版本不一致::tag 是 $VERSION，manifest.json 是 $MANIFEST。版本号对不上会让 Obsidian 静默不更新"
             exit 1
@@ -61,21 +93,37 @@ jobs:
 
       - name: 校验 CHANGELOG 已记录该版本
         run: |
-          VERSION=$(node -p "require('./novelgraph/manifest.json').version")
-          if ! grep -q "## \[$VERSION\]" novelgraph/CHANGELOG.md; then
+          if grep -q "## \[$VERSION\]" novelgraph/CHANGELOG.md; then
+            echo "CHANGELOG 已包含 $VERSION"
+          else
             echo "::warning title=CHANGELOG 未更新::novelgraph/CHANGELOG.md 里没有 ## [$VERSION]，发版说明只能自动生成"
           fi
 
-      - name: 创建 Release 并上传附件
+      - name: 发布（幂等）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            novelgraph/main.js \
-            novelgraph/manifest.json \
-            novelgraph/styles.css \
-            --title "NovelGraph $GITHUB_REF_NAME" \
-            --generate-notes \
-            --verify-tag
+          set -eu
+          FILES="novelgraph/main.js novelgraph/manifest.json novelgraph/styles.css"
 
-          echo "已发布：$GITHUB_REF_NAME"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，改为覆盖附件"
+            gh release upload "$TAG" $FILES --clobber
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "手动发版：创建 tag $TAG 并发布"
+            gh release create "$TAG" $FILES \
+              --target main \
+              --title "NovelGraph $TAG" \
+              --generate-notes
+          else
+            echo "tag 触发：发布 $TAG"
+            gh release create "$TAG" $FILES \
+              --title "NovelGraph $TAG" \
+              --generate-notes \
+              --verify-tag
+          fi
+
+          echo "### 已发布 $TAG" >> "$GITHUB_STEP_SUMMARY"
+          gh release view "$TAG" --json url,assets \
+            --template '{{.url}}{{"\n"}}{{range .assets}}- {{.name}} ({{.size}} bytes){{"\n"}}{{end}}' \
+            >> "$GITHUB_STEP_SUMMARY"
