@@ -65,6 +65,7 @@ export class NovelGraphSettingTab extends PluginSettingTab {
     folderSetting("导出目录", "JSON 导出的目标文件夹", "exportFolder");
 
     this.renderForce(containerEl);
+    this.renderAppend(containerEl);
     this.renderFolderInference(containerEl);
     this.renderNodeTypes(containerEl);
     this.renderRelationTypes(containerEl);
@@ -302,6 +303,46 @@ relations:
           f.animate = value;
           await save();
         })
+      );
+  }
+
+  /** 批量追加：槽位数与反向写入 */
+  private renderAppend(containerEl: HTMLElement): void {
+    containerEl.createEl("h3", { text: "批量追加" });
+    containerEl.createEl("p", {
+      text:
+        "详情面板底部是一排槽位，一次可以把多个节点挂到当前节点下。" +
+        "写入走事务：任意一个文件失败会全部回滚，不会留下「A 有子、B 没父」的半截数据。",
+      cls: "setting-item-description",
+    });
+
+    new Setting(containerEl)
+      .setName("槽位数量")
+      .setDesc("1~10，默认 5。面板窄的话建议 3~4。")
+      .addSlider((slider) =>
+        slider
+          .setLimits(1, 10, 1)
+          .setValue(this.plugin.settings.appendSlots)
+          .setDynamicTooltip()
+          .onChange(async (value) => {
+            this.plugin.settings.appendSlots = value;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("同时写反向关系")
+      .setDesc(
+        "开启后，给 A 添加子节点 B 时，B 的笔记里也会写一条指向 A 的关系（成对写入，一起成功或一起回滚）。"
+      )
+      .addToggle((toggle) =>
+        toggle
+          .setValue(this.plugin.settings.bidirectionalAppend)
+          .onChange(async (value) => {
+            this.plugin.settings.bidirectionalAppend = value;
+            await this.plugin.saveSettings();
+          })
       );
   }
 

@@ -16,6 +16,7 @@ import { inferTypeFromPath } from "../src/parser/node-parser";
 import { buildGraph } from "../src/graph/builder";
 import { normalizeRelations, parseLinkTarget } from "../src/parser/node-parser";
 import { DEFAULT_SETTINGS } from "../src/types";
+import { appendRelationsTx } from "../src/io/transaction";
 
 let failed = 0;
 
@@ -38,9 +39,29 @@ function makeApp(nodes: Array<{ path: string; meta: any; links?: string[] }>) {
     return { file, meta: node.meta, links: node.links ?? [] };
   });
 
+  const store = new Map<string, string>();
+  files.forEach((item) => {
+    const relations = item.meta?.relations ?? [];
+    const yaml = relations.length
+      ? ["relations:", ...relations.map((rel: any) => `  - target: ${rel.target}\n    type: ${rel.type}`)].join("\n")
+      : "relations: []";
+    store.set(item.file.path, `---\n${yaml}\n---\n\n# ${item.file.basename}\n`);
+  });
+  const failOn = new Set<string>();
+
   const app: any = {
     vault: {
       getMarkdownFiles: () => files.map((item) => item.file),
+      read: async (file: any) => store.get(file.path) ?? "",
+      modify: async (file: any, data: string) => {
+        if (failOn.has(file.path)) throw new Error("模拟写入失败");
+        store.set(file.path, data);
+      },
+      adapter: {
+        write: async (path: string, data: string) => {
+          store.set(path, data);
+        },
+      },
     },
     metadataCache: {
       getFileCache: (file: any) => {
@@ -55,10 +76,10 @@ function makeApp(nodes: Array<{ path: string; meta: any; links?: string[] }>) {
     },
   };
 
-  return app;
+  return { app, store, failOn };
 }
 
-const app = makeApp([
+const fixture = makeApp([
   {
     path: "小说/人物/林玄.md",
     meta: {
@@ -87,6 +108,7 @@ const app = makeApp([
   // 不在任何配置目录内，即便 type 是内置类型也不该进图
   { path: "散落/林玄副本.md", meta: { type: "character", name: "林玄副本" } },
 ]);
+const app = fixture.app as any;
 
 const data = buildGraph(app, { ...DEFAULT_SETTINGS, graphRoot: "小说" });
 
@@ -201,6 +223,68 @@ assert(short[1].type === "related_to", "简写不带类型时回落到 related_t
 assert(parseLinkTarget("[[林玄|玄公子]]") === "林玄", "去掉别名部分");
 assert(parseLinkTarget("[[青云山#地形]]") === "青云山", "去掉标题部分");
 assert(parseLinkTarget("  林玄  ") === "林玄", "去除首尾空格");
+
+console.log("\n[8] 多文件写入事务");
+const txApp = fixture.app as any;
+const txStore = fixture.store as Map<string, string>;
+const fileA = { path: "小说/人物/林昭.md" } as any;
+const fileB = { path: "小说/人物/孤儿.md" } as any;
+const beforeA = txStore.get(fileA.path) as string;
+const beforeB = txStore.get(fileB.path) as string;
+
+const okTx = await appendRelationsTx(txApp, [
+  { file: fileA, add: [{ target: "[[孤儿]]", type: "parent_of" }] },
+  { file: fileB, add: [{ target: "[[林昭]]", type: "child_of" }] },
+]);
+assert(okTx.ok && okTx.written.length === 2, "两个文件一起写入成功");
+assert((txStore.get(fileA.path) as string).includes("[[孤儿]]"), "父文件写入 parent_of");
+assert((txStore.get(fileB.path) as string).includes("[[林昭]]"), "子文件写入 child_of");
+assert(
+  (txStore.get("小说/人物/林昭.md.bak") as string) === beforeA,
+  "写前留下 .md.bak 备份"
+);
+
+const dupTx = await appendRelationsTx(txApp, [
+  { file: fileA, add: [{ target: "[[孤儿]]", type: "parent_of" }] },
+]);
+assert(dupTx.ok && dupTx.added === 0 && dupTx.skipped === 1, "重复关系被跳过，不重复写");
+
+// 让第二个文件写入失败，验证第一个被回滚
+const snapshotA = txStore.get(fileA.path) as string;
+const snapshotB = txStore.get(fileB.path) as string;
+fixture.failOn.add(fileB.path);
+const failTx = await appendRelationsTx(txApp, [
+  { file: fileA, add: [{ target: "[[路人]]", type: "parent_of" }] },
+  { file: fileB, add: [{ target: "[[路人]]", type: "sibling_of" }] },
+]);
+fixture.failOn.delete(fileB.path);
+assert(failTx.ok === false, "中途失败时整体返回失败");
+assert(failTx.rolledBack.includes(fileA.path), "已写文件被回滚");
+assert(txStore.get(fileA.path) === snapshotA, "回滚后父文件内容恢复原样");
+assert(txStore.get(fileB.path) === snapshotB, "失败文件内容未被改动");
+
+// 并发检测：准备后内容被外部改掉
+const raceApp = { ...txApp, vault: { ...txApp.vault } };
+const raceStore = new Map(txStore);
+const raceAppReal = {
+  ...raceApp,
+  vault: {
+    ...raceApp.vault,
+    read: async (file: any) => raceStore.get(file.path) ?? "",
+  },
+};
+let reads = 0;
+const raceFile = { path: "小说/人物/林昭.md" } as any;
+raceAppReal.vault.read = async (file: any) => {
+  reads += 1;
+  const value = raceStore.get(file.path) ?? "";
+  if (reads === 1) raceStore.set(file.path, value + "\n外部改动");
+  return value;
+};
+const raceTx = await appendRelationsTx(raceAppReal as any, [
+  { file: raceFile, add: [{ target: "[[路人]]", type: "parent_of" }] },
+]);
+assert(raceTx.ok === false && (raceTx.error ?? "").includes("被改动"), "提交前检测到外部改动并中止");
 
 console.log(`\n${failed === 0 ? "全部通过" : `${failed} 项失败`}\n`);
 process.exit(failed === 0 ? 0 : 1);

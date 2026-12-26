@@ -262,6 +262,10 @@ export interface NovelGraphSettings {
   /** 目录名 → 类型的推断规则 */
   folderTypeRules: FolderTypeRule[];
   force: ForceSettings;
+  /** 详情面板批量追加槽位数量 1~10 */
+  appendSlots: number;
+  /** 批量追加时是否同时在对方文件里写反向关系 */
+  bidirectionalAppend: boolean;
   defaultLayout: "force" | "fcose" | "cose" | "concentric" | "breadthfirst" | "grid";
   /** 节点默认是否显示别名 */
   showAlias: boolean;
@@ -284,6 +288,8 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   inferTypeFromFolder: true,
   folderTypeRules: DEFAULT_FOLDER_RULES.map((rule) => ({ ...rule, keywords: [...rule.keywords] })),
   force: { ...DEFAULT_FORCE },
+  appendSlots: 5,
+  bidirectionalAppend: true,
   defaultLayout: "force",
   showAlias: false,
   showIsolated: true,
@@ -340,6 +346,9 @@ export function migrateSettings(
 
   if (typeof next.inferTypeFromFolder !== "boolean") next.inferTypeFromFolder = true;
   next.force = { ...DEFAULT_FORCE, ...(next.force ?? {}) };
+  if (typeof next.appendSlots !== "number" || next.appendSlots < 1) next.appendSlots = 5;
+  next.appendSlots = Math.min(Math.max(Math.round(next.appendSlots), 1), 10);
+  if (typeof next.bidirectionalAppend !== "boolean") next.bidirectionalAppend = true;
   if (!Array.isArray(next.folderTypeRules) || !next.folderTypeRules.length) {
     next.folderTypeRules = DEFAULT_FOLDER_RULES.map((rule) => ({
       ...rule,

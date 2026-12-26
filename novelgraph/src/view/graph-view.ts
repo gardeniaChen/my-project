@@ -41,10 +41,13 @@ import {
   visibleNodeTypes,
 } from "../types";
 import { writeRelations } from "../io/node-writer";
+import { appendRelationsTx, RelationPatch } from "../io/transaction";
+import { NodeSuggestModal } from "../ui/node-suggest";
 import { RelationEditModal } from "../ui/relation-modal";
 import {
   findRelationType,
   relationIcon,
+  relationReverse,
   relationLabel,
   RELATION_STYLE_DEFAULT,
   visibleRelationTypes,
@@ -60,6 +63,9 @@ export class NovelGraphView extends ItemView {
   private legendEl: HTMLElement;
   private relayoutTimer: number | null = null;
   private activeId: string | null = null;
+  /** 批量追加槽位：选中节点 id/名称，null 为未填 */
+  private appendSlots: Array<{ id: string; name: string } | null> = [];
+  private appendRelationType = "parent_of";
   private simulation: Simulation<ForceNode, ForceLink> | null = null;
 
   private filterType = "all";
@@ -1138,6 +1144,167 @@ export class NovelGraphView extends ItemView {
     if (fresh) this.showDetail(fresh);
   }
 
+  /** FR-20：N 个槽位一次把多个节点挂到当前节点下 */
+  private renderAppendSlots(el: HTMLElement, node: NovelNode): void {
+    const s = this.plugin.settings;
+    const count = Math.min(Math.max(Math.round(s.appendSlots || 5), 1), 10);
+    if (this.appendSlots.length !== count) {
+      const next: Array<{ id: string; name: string } | null> = [];
+      for (let i = 0; i < count; i++) next.push(this.appendSlots[i] ?? null);
+      this.appendSlots = next;
+    }
+
+    const relations = visibleRelationTypes(s.relationTypes).filter(
+      (def) => def.arrow !== "undirected"
+    );
+    if (!relations.some((def) => def.id === this.appendRelationType)) {
+      this.appendRelationType = relations[0]?.id ?? "parent_of";
+    }
+
+    const box = el.createDiv({ cls: "novelgraph-append" });
+    const head = box.createDiv({ cls: "novelgraph-append-head" });
+    head.createEl("h4", { text: "批量追加" });
+    const select = head.createEl("select", { cls: "novelgraph-append-type" });
+    relations.forEach((def) => select.createEl("option", { value: def.id, text: def.label }));
+    select.value = this.appendRelationType;
+    select.onchange = () => {
+      this.appendRelationType = select.value;
+    };
+
+    const grid = box.createDiv({ cls: "novelgraph-slots" });
+    for (let i = 0; i < count; i += 1) {
+      const picked = this.appendSlots[i];
+      const slot = grid.createDiv({ cls: picked ? "novelgraph-slot is-filled" : "novelgraph-slot" });
+      if (picked) {
+        slot.createSpan({ text: picked.name, cls: "novelgraph-slot-name" });
+        const remove = slot.createEl("button", {
+          cls: "novelgraph-icon-btn",
+          attr: { "aria-label": "移出该槽位" },
+        });
+        setIcon(remove, "x");
+        remove.onclick = () => {
+          this.appendSlots[i] = null;
+          this.showDetail(node);
+        };
+      } else {
+        const pick = slot.createEl("button", { text: "+ 选节点", cls: "novelgraph-slot-btn" });
+        pick.onclick = () => {
+          const exclude = [node.id, ...this.appendSlots.filter(Boolean).map((item) => item!.id)];
+          new NodeSuggestModal(
+            this.app,
+            this.plugin,
+            (pickedNode) => {
+              this.appendSlots[i] = { id: pickedNode.id, name: pickedNode.name };
+              this.showDetail(node);
+            },
+            exclude,
+            `第 ${i + 1} 个位置：搜索节点`
+          ).open();
+        };
+      }
+    }
+
+    const chosen = this.appendSlots.filter(Boolean) as Array<{ id: string; name: string }>;
+    const commit = box.createEl("button", {
+      cls: "mod-cta novelgraph-append-commit",
+      text: chosen.length ? `追加 ${chosen.length} 个节点` : "先选节点",
+    });
+    commit.disabled = chosen.length === 0;
+    commit.onclick = () => void this.runAppend(node, select.value, commit);
+  }
+
+  /** 执行批量追加：环检测 → 事务写入 → 刷新 */
+  private async runAppend(
+    node: NovelNode,
+    relationType: string,
+    button: HTMLButtonElement
+  ): Promise<void> {
+    const chosen = this.appendSlots.filter(Boolean) as Array<{ id: string; name: string }>;
+    if (!chosen.length) return;
+
+    const selfFile = this.app.vault.getAbstractFileByPath(node.path);
+    if (!(selfFile instanceof TFile)) {
+      new Notice("找不到当前笔记文件");
+      return;
+    }
+
+    // 环检测：被挂的节点若是当前节点的祖先，挂上去就成环
+    const parents = new Map<string, string[]>();
+    (this.lastData?.edges ?? []).forEach((edge) => {
+      if (edge.type !== "child_of") return;
+      const list = parents.get(edge.source) ?? [];
+      list.push(edge.target);
+      parents.set(edge.source, list);
+    });
+    const ancestors = new Set<string>();
+    const stack: string[] = [node.id];
+    while (stack.length) {
+      const current = stack.pop() as string;
+      for (const parent of parents.get(current) ?? []) {
+        if (ancestors.has(parent)) continue;
+        ancestors.add(parent);
+        stack.push(parent);
+      }
+    }
+    const cyclic = chosen.find((item) => ancestors.has(item.id));
+    if (cyclic) {
+      new Notice(`会成环：${cyclic.name} 是当前节点的祖先，不能挂到它下面`);
+      return;
+    }
+
+    button.disabled = true;
+    button.setText("写入中…");
+
+    const patches: RelationPatch[] = [
+      {
+        file: selfFile as TFile,
+        add: chosen.map((item) => ({ target: `[[${item.name}]]`, type: relationType })),
+      },
+    ];
+
+    if (this.plugin.settings.bidirectionalAppend) {
+      const reverse = relationReverse(this.plugin.settings.relationTypes, relationType);
+      if (reverse) {
+        for (const item of chosen) {
+          const otherFile = this.app.vault.getAbstractFileByPath(`${item.id}.md`);
+          if (otherFile instanceof TFile) {
+            patches.push({
+              file: otherFile,
+              add: [{ target: `[[${node.name}]]`, type: reverse }],
+            });
+          }
+        }
+      }
+    }
+
+    const result = await appendRelationsTx(this.app, patches);
+    button.disabled = false;
+    button.setText(`追加 ${chosen.length} 个节点`);
+
+    if (!result.ok) {
+      new Notice(
+        result.rolledBack.length
+          ? `写入失败，已回滚 ${result.rolledBack.length} 个文件：${result.error ?? ""}`
+          : `写入失败，未改动任何文件：${result.error ?? ""}`
+      );
+      return;
+    }
+
+    if (!result.added) {
+      new Notice("这些关系已经存在，没有新增");
+      return;
+    }
+
+    this.appendSlots = this.appendSlots.map(() => null);
+    new Notice(
+      `已写入 ${result.added} 条关系、${result.written.length} 个文件` +
+        (result.skipped ? `（跳过 ${result.skipped} 条重复）` : "")
+    );
+    await this.refresh();
+    const fresh = this.lastData?.nodes.find((item) => item.id === node.id);
+    if (fresh) this.showDetail(fresh);
+  }
+
   private showDetail(node: NovelNode): void {
     const el = this.detailEl;
     el.empty();
@@ -1176,6 +1343,8 @@ export class NovelGraphView extends ItemView {
     };
     const addRelBtn = actions.createEl("button", { text: "新增关系" });
     addRelBtn.onclick = () => this.openRelationEditor(node);
+
+    this.renderAppendSlots(el, node);
 
     const list = el.createDiv({ cls: "novelgraph-relation-list" });
     const data = this.lastData;
