@@ -1,11 +1,14 @@
 name: NovelGraph Release
 
-# 推送 novelgraph-v* 开头的 tag 时自动发版，把三件套传成 Release 附件
-# 例：git tag novelgraph-v0.1.0 && git push origin novelgraph-v0.1.0
+# 推送 tag 时自动构建并发布，三件套作为附件
+# 两种 tag 都支持：
+#   novelgraph-v0.2.0   —— 多应用共存推荐
+#   0.2.0              —— 进 Obsidian 社区市场时必须用这种
 on:
   push:
     tags:
       - "novelgraph-v*"
+      - "[0-9]*.[0-9]*.[0-9]*"
 
 permissions:
   contents: write
@@ -13,6 +16,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: 检出代码
@@ -25,21 +29,41 @@ jobs:
 
       - name: 安装依赖
         working-directory: novelgraph
-        run: npm install --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning title=缺少 lockfile::退回 npm install"
+            npm install --no-audit --no-fund
+          fi
 
       - name: 类型检查 + 构建
         working-directory: novelgraph
         run: npm run build
 
-      - name: 验证版本号与 tag 一致
+      - name: 冒烟测试
         working-directory: novelgraph
+        run: npm run test:smoke
+
+      - name: 校验 tag 与 manifest 版本一致
         run: |
-          TAG_VERSION="${GITHUB_REF_NAME#novelgraph-v}"
-          MANIFEST_VERSION=$(node -p "require('./manifest.json').version")
-          echo "tag=$TAG_VERSION manifest=$MANIFEST_VERSION"
-          if [ "$TAG_VERSION" != "$MANIFEST_VERSION" ]; then
-            echo "::error::manifest.json 的 version（$MANIFEST_VERSION）与 tag（$TAG_VERSION）不一致"
+          TAG="$GITHUB_REF_NAME"
+          VERSION="${TAG#novelgraph-v}"
+          VERSION="${VERSION#v}"
+          MANIFEST=$(node -p "require('./novelgraph/manifest.json').version")
+
+          echo "tag=$TAG 解析出版本=$VERSION manifest=$MANIFEST"
+
+          if [ "$VERSION" != "$MANIFEST" ]; then
+            echo "::error title=版本不一致::tag 是 $VERSION，manifest.json 是 $MANIFEST。版本号对不上会让 Obsidian 静默不更新"
             exit 1
+          fi
+
+      - name: 校验 CHANGELOG 已记录该版本
+        run: |
+          VERSION=$(node -p "require('./novelgraph/manifest.json').version")
+          if ! grep -q "## \[$VERSION\]" novelgraph/CHANGELOG.md; then
+            echo "::warning title=CHANGELOG 未更新::novelgraph/CHANGELOG.md 里没有 ## [$VERSION]，发版说明只能自动生成"
           fi
 
       - name: 创建 Release 并上传附件
@@ -53,3 +77,5 @@ jobs:
             --title "NovelGraph $GITHUB_REF_NAME" \
             --generate-notes \
             --verify-tag
+
+          echo "已发布：$GITHUB_REF_NAME"

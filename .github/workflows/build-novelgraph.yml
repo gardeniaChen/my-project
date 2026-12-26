@@ -10,11 +10,21 @@ on:
   pull_request:
     paths:
       - "novelgraph/**"
+      - ".github/workflows/build-novelgraph.yml"
   workflow_dispatch:
+
+# 同一分支连续 push 时只保留最新一次，避免排队排队
+concurrency:
+  group: novelgraph-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: 检出代码
@@ -27,9 +37,20 @@ jobs:
 
       - name: 安装依赖
         working-directory: novelgraph
-        run: npm install --no-audit --no-fund
+        run: |
+          if [ -f package-lock.json ]; then
+            echo "检测到 package-lock.json，使用 npm ci（可复现构建）"
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning title=缺少 lockfile::novelgraph/package-lock.json 不存在，退回 npm install，依赖版本可能漂移"
+            npm install --no-audit --no-fund
+          fi
 
-      - name: 类型检查 + 构建
+      - name: 类型检查
+        working-directory: novelgraph
+        run: npm run typecheck
+
+      - name: 构建
         working-directory: novelgraph
         run: npm run build
 
@@ -37,11 +58,52 @@ jobs:
         working-directory: novelgraph
         run: npm run test:smoke
 
+      - name: 产物自检
+        working-directory: novelgraph
+        run: |
+          set -e
+
+          for f in main.js manifest.json styles.css; do
+            if [ ! -f "$f" ]; then
+              echo "::error title=产物缺失::缺少 $f"
+              exit 1
+            fi
+          done
+
+          SIZE=$(stat -c%s main.js)
+          if [ "$SIZE" -lt 100000 ]; then
+            echo "::error title=产物异常::main.js 只有 $SIZE 字节，构建可能没真正完成"
+            exit 1
+          fi
+
+          ID=$(node -p "require('./manifest.json').id")
+          VERSION=$(node -p "require('./manifest.json').version")
+          MIN=$(node -p "require('./manifest.json').minAppVersion")
+
+          if [ "$ID" != "novelgraph" ]; then
+            echo "::error title=manifest 异常::插件 id 应为 novelgraph，实际为 $ID。改 id 会让用户丢配置"
+            exit 1
+          fi
+
+          {
+            echo "### NovelGraph 构建通过"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "| --- | --- |"
+            echo "| 版本 | $VERSION |"
+            echo "| 插件 id | $ID |"
+            echo "| 最低 Obsidian | $MIN |"
+            echo "| main.js | $(numfmt --to=iec "$SIZE") |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "自检通过：$ID@$VERSION，main.js $SIZE 字节"
+
       - name: 上传插件三件套
         uses: actions/upload-artifact@v4
         with:
           name: novelgraph-plugin
           if-no-files-found: error
+          retention-days: 30
           path: |
             novelgraph/main.js
             novelgraph/manifest.json
