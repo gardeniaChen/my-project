@@ -1,0 +1,34 @@
+{
+  "name": "novelgraph",
+  "version": "0.1.0",
+  "description": "本地优先的小说关系图谱 Obsidian 插件",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck",
+    "test:smoke": "esbuild scripts/smoke-test.ts --bundle --platform=node --format=esm --outfile=scripts/.smoke.mjs --alias:obsidian=./scripts/mock-obsidian.js --log-level=warning && node scripts/.smoke.mjs",
+    "version": "node version-bump.mjs && git add manifest.json versions.json"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "novel",
+    "graph",
+    "worldbuilding"
+  ],
+  "author": "gardeniaChen",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/cytoscape": "^3.21.0",
+    "@types/node": "^20.11.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.20.0",
+    "obsidian": "^1.5.7",
+    "tslib": "^2.6.2",
+    "typescript": "^5.3.3"
+  },
+  "dependencies": {
+    "cytoscape": "^3.28.1"
+  }
+}
