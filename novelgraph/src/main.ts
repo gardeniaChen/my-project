@@ -14,7 +14,7 @@ import {
   VIEW_TYPE_NOVEL_GRAPH,
 } from "./types";
 import { buildGraph, summarizeGraph } from "./graph/builder";
-import { getRelationLabel } from "./relation-types";
+import { relationLabel } from "./relation-types";
 import { NovelGraphView } from "./view/graph-view";
 import { NovelGraphSettingTab } from "./ui/settings-tab";
 import { NewNodeModal } from "./ui/new-node-modal";
@@ -224,7 +224,7 @@ export default class NovelGraphPlugin extends Plugin {
         const to = nameById.get(edge.target) ?? edge.target;
         const time = [edge.from, edge.to].filter(Boolean).join(" → ") || "";
         const note = (edge.note ?? "").replace(/\|/g, "\\|");
-        return `| ${from} | ${getRelationLabel(edge.type)} | ${to} | ${time} | ${note} |`;
+        return `| ${from} | ${relationLabel(this.settings.relationTypes, edge.type)} | ${to} | ${time} | ${note} |`;
       });
 
     const header = [

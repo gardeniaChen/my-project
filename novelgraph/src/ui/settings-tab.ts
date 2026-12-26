@@ -7,7 +7,17 @@ import {
   NodeShape,
   NovelGraphSettings,
 } from "../types";
+import {
+  RELATION_ARROW_LABEL,
+  RELATION_ARROWS,
+  RELATION_LINE_STYLE_LABEL,
+  RELATION_LINE_STYLES,
+  RelationArrow,
+  RelationLabelMode,
+  RelationLineStyle,
+} from "../relation-types";
 import { NewTypeModal } from "./new-type-modal";
+import { NewRelationModal } from "./new-relation-modal";
 
 export class NovelGraphSettingTab extends PluginSettingTab {
   plugin: NovelGraphPlugin;
@@ -48,6 +58,7 @@ export class NovelGraphSettingTab extends PluginSettingTab {
     folderSetting("导出目录", "JSON 导出的目标文件夹", "exportFolder");
 
     this.renderNodeTypes(containerEl);
+    this.renderRelationTypes(containerEl);
 
     new Setting(containerEl)
       .setName("自动补全反向关系")
@@ -214,6 +225,134 @@ relations:
           .setButtonText("添加")
           .setCta()
           .onClick(() => new NewTypeModal(this.app, this.plugin, () => this.display()).open())
+      );
+  }
+
+  /** 关系类型注册表管理区：显示名 / 颜色 / 线型 / 箭头 / 对向关系 / 隐藏 / 删除 */
+  private renderRelationTypes(containerEl: HTMLElement): void {
+    containerEl.createEl("h3", { text: "关系类型" });
+    containerEl.createEl("p", {
+      text:
+        "关系类型决定连线的颜色、线型与箭头；对向关系用于自动补全反向边。" +
+        "隐藏（停用）后不画线，但仍参与校验与反补。",
+      cls: "setting-item-description",
+    });
+
+    new Setting(containerEl)
+      .setName("边标签显示")
+      .setDesc("显示类型名、只显示方向图标，或完全隐藏标签")
+      .addDropdown((dropdown) => {
+        dropdown.addOption("label", "显示类型名");
+        dropdown.addOption("icon", "只显示图标（→ ↔ —）");
+        dropdown.addOption("none", "完全隐藏");
+        dropdown.setValue(this.plugin.settings.relationLabelMode).onChange(async (value) => {
+          this.plugin.settings.relationLabelMode = value as RelationLabelMode;
+          await this.plugin.saveSettings();
+          await this.plugin.refreshViews();
+        });
+      });
+
+    new Setting(containerEl)
+      .setName("线宽跟随关系权重")
+      .setDesc("按 relations[].weight 映射到 1.2~3.0px；关闭后统一 1.6px")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.edgeWidthByWeight).onChange(async (value) => {
+          this.plugin.settings.edgeWidthByWeight = value;
+          await this.plugin.saveSettings();
+          await this.plugin.refreshViews();
+        })
+      );
+
+    this.plugin.settings.relationTypes.forEach((rel) => {
+      const setting = new Setting(containerEl)
+        .setName(`${rel.label}　·　${rel.id}${rel.builtin ? "（内置）" : ""}`)
+        .addText((text) =>
+          text
+            .setPlaceholder("显示名")
+            .setValue(rel.label)
+            .onChange(async (value) => {
+              rel.label = value.trim() || rel.id;
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        )
+        .addText((text) =>
+          text
+            .setPlaceholder("对向 id")
+            .setValue(rel.reverse)
+            .onChange(async (value) => {
+              rel.reverse = value.trim();
+              rel.symmetric = rel.reverse === rel.id;
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        )
+        .addColorPicker((picker) =>
+          picker.setValue(rel.color).onChange(async (value) => {
+            rel.color = value;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          })
+        )
+        .addDropdown((dropdown) => {
+          RELATION_LINE_STYLES.forEach((style) =>
+            dropdown.addOption(style, RELATION_LINE_STYLE_LABEL[style])
+          );
+          dropdown.setValue(rel.lineStyle).onChange(async (value) => {
+            rel.lineStyle = value as RelationLineStyle;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          });
+        })
+        .addDropdown((dropdown) => {
+          RELATION_ARROWS.forEach((arrow) =>
+            dropdown.addOption(arrow, RELATION_ARROW_LABEL[arrow])
+          );
+          dropdown.setValue(rel.arrow).onChange(async (value) => {
+            rel.arrow = value as RelationArrow;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          });
+        })
+        .addToggle((toggle) =>
+          toggle
+            .setTooltip("显示 / 停用该关系")
+            .setValue(rel.hidden !== true)
+            .onChange(async (value) => {
+              rel.hidden = !value;
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        );
+
+      setting.addExtraButton((button) =>
+        button
+          .setIcon("trash")
+          .setTooltip(rel.builtin ? "内置关系不可删除，请用左侧开关停用" : "删除该关系类型")
+          .setDisabled(rel.builtin === true)
+          .onClick(async () => {
+            this.plugin.settings.relationTypes = this.plugin.settings.relationTypes.filter(
+              (t) => t.id !== rel.id
+            );
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+            this.display();
+          })
+      );
+
+      if (rel.hidden) setting.settingEl.addClass("novelgraph-type-hidden");
+    });
+
+    new Setting(containerEl)
+      .setName("添加关系类型")
+      .setDesc("自定义 id、显示名、对向关系、颜色、线型与箭头")
+      .addButton((button) =>
+        button
+          .setButtonText("添加")
+          .setCta()
+          .onClick(() =>
+            new NewRelationModal(this.app, this.plugin, () => this.display()).open()
+          )
       );
   }
 }

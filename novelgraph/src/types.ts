@@ -9,7 +9,15 @@
  *
  * v0.3.0：节点类型从代码常量改为注册表（NodeTypeDef[]），
  * 内置四类作为默认项，用户可增删改与单独隐藏。
+ * 关系类型同样改为注册表（RelationTypeDef[]），见 relation-types.ts。
  */
+
+import {
+  DEFAULT_RELATION_TYPES,
+  migrateRelationTypes,
+  RelationLabelMode,
+  RelationTypeDef,
+} from "./relation-types";
 
 /** 节点形状，只取 Cytoscape 内置且渲染稳定的几种 */
 export const NODE_SHAPES = [
@@ -194,6 +202,12 @@ export interface GraphIssue {
 export interface NovelGraphSettings {
   /** 节点类型注册表（含内置四类） */
   nodeTypes: NodeTypeDef[];
+  /** 关系类型注册表（含内置关系） */
+  relationTypes: RelationTypeDef[];
+  /** 边标签显示方式：类型名 / 图标 / 隐藏 */
+  relationLabelMode: RelationLabelMode;
+  /** 线宽是否按关系 weight 映射到 1~3px */
+  edgeWidthByWeight: boolean;
   /** 是否自动补全反向关系 */
   autoReverse: boolean;
   defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
@@ -209,6 +223,9 @@ export interface NovelGraphSettings {
 
 export const DEFAULT_SETTINGS: NovelGraphSettings = {
   nodeTypes: DEFAULT_NODE_TYPES.map((t) => ({ ...t })),
+  relationTypes: DEFAULT_RELATION_TYPES.map((t) => ({ ...t })),
+  relationLabelMode: "label",
+  edgeWidthByWeight: true,
   autoReverse: true,
   defaultLayout: "cose",
   showAlias: false,
@@ -230,6 +247,8 @@ export function migrateSettings(
     nodeTypes: Array.isArray(settings.nodeTypes) && settings.nodeTypes.length
       ? settings.nodeTypes.map((t) => ({ ...t }))
       : DEFAULT_NODE_TYPES.map((t) => ({ ...t })),
+    // v0.3.0 关系类型注册表：旧配置没有该字段，用内置默认值起步
+    relationTypes: migrateRelationTypes(settings.relationTypes),
   };
 
   if (!raw) return next;

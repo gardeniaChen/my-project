@@ -7,7 +7,7 @@ import {
   NovelGraphSettings,
   NovelNode,
 } from "../types";
-import { getReverseType, isKnownRelationType } from "../relation-types";
+import { findRelationType, relationReverse } from "../relation-types";
 import { isGraphFile, parseNode } from "../parser/node-parser";
 
 /** 把关系目标解析为已有节点 id */
@@ -135,7 +135,7 @@ export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
         });
         return;
       }
-      if (!isKnownRelationType(relation.type)) {
+      if (!findRelationType(settings.relationTypes, relation.type)) {
         issues.push({
           level: "info",
           message: `自定义关系类型：${relation.type}`,
@@ -158,7 +158,7 @@ export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
 
       // 自动补反向关系，让"父亲"这一侧也能看到"子女"
       if (settings.autoReverse) {
-        const reverseType = getReverseType(relation.type);
+        const reverseType = relationReverse(settings.relationTypes, relation.type);
         if (reverseType) {
           pushEdge({
             id: `${targetId}->${node.id}:${reverseType}:auto`,

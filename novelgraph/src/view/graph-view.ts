@@ -10,9 +10,11 @@ import {
   visibleNodeTypes,
 } from "../types";
 import {
-  getRelationLabel,
+  findRelationType,
+  relationIcon,
+  relationLabel,
   RELATION_STYLE_DEFAULT,
-  RELATION_TYPE_MAP,
+  visibleRelationTypes,
 } from "../relation-types";
 
 export class NovelGraphView extends ItemView {
@@ -63,11 +65,11 @@ export class NovelGraphView extends ItemView {
       this.render();
     };
 
-    // 关系类型筛选
+    // 关系类型筛选：隐藏（停用）的关系不出现在下拉里
     const relationSelect = toolbar.createEl("select", { cls: "dropdown" });
     relationSelect.createEl("option", { value: "all", text: "全部关系" });
-    Array.from(RELATION_TYPE_MAP.values()).forEach((def) => {
-      relationSelect.createEl("option", { value: def.type, text: `${def.label}（${def.type}）` });
+    visibleRelationTypes(this.plugin.settings.relationTypes).forEach((def) => {
+      relationSelect.createEl("option", { value: def.id, text: `${def.label}（${def.id}）` });
     });
     relationSelect.onchange = () => {
       this.filterRelation = relationSelect.value;
@@ -198,15 +200,36 @@ export class NovelGraphView extends ItemView {
     });
 
     edges.forEach((edge) => {
-      const def = RELATION_TYPE_MAP.get(edge.type);
+      const def = findRelationType(this.plugin.settings.relationTypes, edge.type);
+      // 停用的关系类型不画线（校验仍然生效）
+      if (def?.hidden) return;
+
+      const arrow = def?.arrow ?? RELATION_STYLE_DEFAULT.arrow;
+      const labelMode = this.plugin.settings.relationLabelMode;
+      const label =
+        labelMode === "none"
+          ? ""
+          : labelMode === "icon"
+          ? relationIcon(arrow)
+          : relationLabel(this.plugin.settings.relationTypes, edge.type);
+
+      // 线宽：关系权重映射到 1.2~3.0px，关闭映射时统一 1.6px
+      const weight = edge.weight ?? 1;
+      const lineWidth = this.plugin.settings.edgeWidthByWeight
+        ? 1.2 + (Math.min(Math.max(weight, 1), 5) - 1) * 0.45
+        : 1.6;
+
       elements.push({
         data: {
           id: `e:${edge.id}`,
           source: edge.source,
           target: edge.target,
-          label: getRelationLabel(edge.type),
+          label,
           color: def?.color ?? RELATION_STYLE_DEFAULT.color,
-          dashed: (def?.dashed ?? false) || edge.reverse ? "yes" : "no",
+          lineStyle: def?.lineStyle ?? "solid",
+          targetArrow: arrow === "undirected" ? "none" : "triangle",
+          sourceArrow: arrow === "both" ? "triangle" : "none",
+          lineWidth,
           reverse: edge.reverse ? "yes" : "no",
           time: [edge.from, edge.to].filter(Boolean).join(" → "),
         },
@@ -252,10 +275,13 @@ export class NovelGraphView extends ItemView {
         {
           selector: "edge",
           style: {
-            width: 1.6,
+            width: "data(lineWidth)",
             "line-color": "data(color)",
+            "line-style": "data(lineStyle)",
             "target-arrow-color": "data(color)",
-            "target-arrow-shape": "triangle",
+            "source-arrow-color": "data(color)",
+            "target-arrow-shape": "data(targetArrow)",
+            "source-arrow-shape": "data(sourceArrow)",
             "curve-style": "bezier",
             "arrow-scale": 0.8,
             opacity: 0.85,
@@ -266,10 +292,6 @@ export class NovelGraphView extends ItemView {
             "text-outline-width": 2,
             "text-rotation": "autorotate",
           },
-        },
-        {
-          selector: "edge[dashed = 'yes']",
-          style: { "line-style": "dashed", opacity: 0.5 },
         },
         {
           selector: "edge[reverse = 'yes']",
@@ -390,7 +412,10 @@ export class NovelGraphView extends ItemView {
           text: forward ? "→" : "←",
           cls: "novelgraph-arrow",
         });
-        row.createSpan({ text: getRelationLabel(edge.type), cls: "novelgraph-relation-type" });
+        row.createSpan({
+          text: relationLabel(this.plugin.settings.relationTypes, edge.type),
+          cls: "novelgraph-relation-type",
+        });
         const link = row.createSpan({ text: other?.name ?? otherId, cls: "novelgraph-link" });
         link.onclick = () => {
           if (other) this.showDetail(other);
