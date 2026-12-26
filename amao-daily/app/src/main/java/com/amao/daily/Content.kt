@@ -8,6 +8,7 @@ import com.amao.core.LawItem
 import com.amao.core.LedgerItem
 import com.amao.core.SportItem
 import com.amao.core.TodoItem
+import com.amao.core.WordItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +54,11 @@ object Content {
     fun myths(context: Context): List<String> =
         readAsset(context, "myths.json")?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
             ?: listOf("账面都对得上", "报表我核实过", "合同我都存档了", "我会按期申报", "数据百分百准确")
+
+    fun wordCloud(context: Context): Map<String, List<WordItem>> =
+        readAsset(context, "wordcloud.json")?.let {
+            runCatching { json.decodeFromString<Map<String, List<WordItem>>>(it) }.getOrNull()
+        } ?: mapOf("会计日常" to listOf(WordItem("对账", 5, "账面与银行流水终会相逢"), WordItem("报销", 4, "贴票是修行")))
 
     private fun readAsset(context: Context, name: String): String? =
         runCatching { context.assets.open(name).bufferedReader().use { it.readText() } }.getOrNull()
@@ -149,5 +155,18 @@ class MainViewModel(application: android.app.Application) : AndroidViewModel(app
     fun recordMythResult(elapsedSeconds: Int) = update { s ->
         val best = s.mythBestSeconds?.let { minOf(it, elapsedSeconds) } ?: elapsedSeconds
         s.copy(mythBestSeconds = best, mythClearedCount = s.mythClearedCount + 1)
+    }
+
+    fun addCustomWord(word: String, weight: Int, note: String = "") {
+        val text = word.trim()
+        if (text.isEmpty()) return
+        val safeWeight = weight.coerceIn(1, 5)
+        update { s ->
+            s.copy(customWords = s.customWords.filterNot { it.word == text } + WordItem(text, safeWeight, note.trim()))
+        }
+    }
+
+    fun removeCustomWord(word: String) = update { s ->
+        s.copy(customWords = s.customWords.filterNot { it.word == word })
     }
 }

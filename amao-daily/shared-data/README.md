@@ -8,6 +8,7 @@ Android 与后续鸿蒙版本共用同一份 JSON 内容，避免双端文案与
 | `quotes.json` | 暖心语录 / 弹幕 | `assets/` | `resources/rawfile/` |
 | `laws.json` | 每日法条 | `assets/` | `resources/rawfile/` |
 | `myths.json` | 「戳破会计的谎言」题库 | `assets/` | `resources/rawfile/` |
+| `wordcloud.json` | 「会计词云」分组词库（词 / 字号权重 / 注解） | `assets/` | `resources/rawfile/` |
 
 同步方式：构建前将本目录的 JSON 复制到 `app/src/main/assets/` 与 `harmonyos/entry/src/main/resources/rawfile/`，也可在 CI 中自动同步。
 

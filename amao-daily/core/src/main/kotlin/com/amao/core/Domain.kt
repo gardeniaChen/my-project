@@ -38,6 +38,14 @@ data class LawItem(
     val source: String,
 )
 
+/** 词云词条：weight 1..5 决定字号，note 为点击后展示的释义 / 吐槽。 */
+@Serializable
+data class WordItem(
+    val word: String,
+    val weight: Int = 3,
+    val note: String = "",
+)
+
 @Serializable
 data class AppState(
     val nickname: String = "阿毛",
@@ -46,6 +54,7 @@ data class AppState(
     val sports: List<SportItem> = emptyList(),
     val mythBestSeconds: Int? = null,
     val mythClearedCount: Int = 0,
+    val customWords: List<WordItem> = emptyList(),
 )
 
 data class DayOverview(

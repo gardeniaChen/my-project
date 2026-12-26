@@ -214,6 +214,27 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(AmaoColors.Glass.copy(alpha = 0.76f))
+                        .border(1.dp, AmaoColors.GlassBorder, RoundedCornerShape(18.dp))
+                        .clickable { onNavigate("wordcloud") }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Text("☁️", fontSize = 26.sp)
+                    Spacer(Modifier.size(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("会计词云", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = AmaoColors.Ink)
+                        Text("点词看注解，也可以添加自己的词", fontSize = 11.sp, color = AmaoColors.InkSoft)
+                    }
+                    Text("›", fontSize = 20.sp, color = AmaoColors.InkSoft)
+                }
+            }
+
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color.White.copy(alpha = 0.5f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),

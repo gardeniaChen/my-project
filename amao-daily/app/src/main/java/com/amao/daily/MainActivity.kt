@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         val quotes = Content.quotes(this)
         val greetings = Content.greetings(this)
         val myths = Content.myths(this)
+        val wordCloud = Content.wordCloud(this)
 
         setContent {
             AmaoTheme {
@@ -43,6 +44,13 @@ class MainActivity : ComponentActivity() {
                     "sport" -> SportScreen(state, vm::addSport, back)
                     "law" -> LawScreen(laws, back)
                     "settings" -> SettingsScreen(state, vm::setNickname, back)
+                    "wordcloud" -> WordCloudScreen(
+                        groups = wordCloud,
+                        customWords = state.customWords,
+                        onAddWord = vm::addCustomWord,
+                        onRemoveWord = vm::removeCustomWord,
+                        onBack = back,
+                    )
                     "game" -> MythGameScreen(
                         pool = myths,
                         onComplete = { seconds -> vm.recordMythResult(seconds) },
