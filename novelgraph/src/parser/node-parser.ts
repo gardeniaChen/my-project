@@ -1,6 +1,7 @@
 import { App, TFile, normalizePath } from "obsidian";
 import {
   DEFAULT_NODE_TYPES,
+  FolderTypeRule,
   NovelNode,
   Relation,
 } from "../types";
@@ -79,7 +80,27 @@ export function isGraphFile(file: TFile, root: string): boolean {
 }
 
 /** 解析单个文件为节点 */
-export function parseNode(app: App, file: TFile): NovelNode | null {
+/** 路径里的文件夹段 → 类型（取第一条命中的规则） */
+export function inferTypeFromPath(folderPath: string, rules: FolderTypeRule[]): string | null {
+  const segments = folderPath
+    .toLowerCase()
+    .split("/")
+    .filter((seg) => seg.length > 0);
+  for (const rule of rules) {
+    for (const keyword of rule.keywords ?? []) {
+      const key = String(keyword ?? "").trim().toLowerCase();
+      if (!key) continue;
+      if (segments.some((seg) => seg.includes(key))) return rule.type;
+    }
+  }
+  return null;
+}
+
+export function parseNode(
+  app: App,
+  file: TFile,
+  inferRules: FolderTypeRule[] = []
+): NovelNode | null {
   const cache = app.metadataCache.getFileCache(file);
   const frontmatter = cache?.frontmatter;
   const basename = file.basename;
@@ -87,8 +108,17 @@ export function parseNode(app: App, file: TFile): NovelNode | null {
 
   // 口径：类型完全由 frontmatter.type 决定，没写 type 的笔记不是节点
   const rawType = frontmatter?.type;
-  const type = rawType != null ? String(rawType).trim() : "";
-  if (!type) return null;
+  let type = rawType != null ? String(rawType).trim() : "";
+  let inferredType = false;
+
+  if (!type) {
+    // 没写 type 时按所在文件夹推断，仍然推不出来就不算节点
+    const folderPath = file.path.replace(/\/[^/]+$/, "");
+    const guess = inferTypeFromPath(folderPath, inferRules);
+    if (!guess) return null;
+    type = guess;
+    inferredType = true;
+  }
 
   const name =
     (frontmatter?.name as string) ??
@@ -100,6 +130,7 @@ export function parseNode(app: App, file: TFile): NovelNode | null {
     path: file.path,
     name: String(name),
     type,
+    inferredType,
     aliases: asStringArray(frontmatter?.aliases ?? frontmatter?.alias),
     faction: frontmatter?.faction ? parseLinkTarget(String(frontmatter.faction)) : undefined,
     status: frontmatter?.status ? String(frontmatter.status) : undefined,

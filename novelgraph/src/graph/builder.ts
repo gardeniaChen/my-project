@@ -67,7 +67,11 @@ export function buildGraph(app: App, settings: NovelGraphSettings): GraphData {
   const issues: GraphIssue[] = [];
 
   for (const file of files) {
-    const node = parseNode(app, file);
+    const node = parseNode(
+      app,
+      file,
+      settings.inferTypeFromFolder ? settings.folderTypeRules : []
+    );
     if (!node) continue;
 
     // 类型注册表：隐藏的类型不进图；未注册的类型归入「未分类」并提示

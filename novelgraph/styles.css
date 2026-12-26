@@ -320,3 +320,35 @@
 .novelgraph-empty button {
   margin-top: 10px;
 }
+
+/* 目录推断规则与批量补写清单 */
+.novelgraph-rules {
+  margin: 4px 0 8px;
+}
+.novelgraph-fill-list {
+  max-height: 46vh;
+  overflow: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0 12px;
+  background: var(--background-secondary);
+}
+.novelgraph-fill-summary {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.novelgraph-fill-row {
+  display: flex;
+  gap: 8px;
+  font-size: 0.85em;
+  padding: 2px 0;
+}
+.novelgraph-fill-type {
+  min-width: 5em;
+  color: var(--text-accent);
+}
+.novelgraph-fill-path {
+  color: var(--text-muted);
+  word-break: break-all;
+}

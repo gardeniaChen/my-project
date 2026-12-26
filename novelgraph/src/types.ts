@@ -163,6 +163,8 @@ export interface NovelNode {
   path: string;
   /** 显示名称，取 frontmatter.name 或文件名 */
   name: string;
+  /** 类型是否来自目录推断（frontmatter 里没有 type） */
+  inferredType?: boolean;
   type: NodeType | string;
   aliases: string[];
   faction?: string;
@@ -205,6 +207,19 @@ export interface GraphIssue {
   nodeId?: string;
 }
 
+/** 目录名 → 类型 的推断规则：路径任一段包含 keywords 之一即认为属于 type */
+export interface FolderTypeRule {
+  type: string;
+  keywords: string[];
+}
+
+export const DEFAULT_FOLDER_RULES: FolderTypeRule[] = [
+  { type: "character", keywords: ["人物", "角色", "人设", "character", "characters", "people"] },
+  { type: "faction", keywords: ["势力", "门派", "组织", "阵营", "帮派", "faction", "factions"] },
+  { type: "location", keywords: ["地点", "场景", "地图", "场所", "location", "locations", "places"] },
+  { type: "event", keywords: ["事件", "剧情", "章节", "event", "events", "plot", "chapters"] },
+];
+
 export interface NovelGraphSettings {
   /** 节点类型注册表（含内置四类） */
   nodeTypes: NodeTypeDef[];
@@ -220,6 +235,10 @@ export interface NovelGraphSettings {
   autoReverse: boolean;
   /** 图谱根目录（仓库相对路径）。留空 = 整个仓库；类型一律由 frontmatter.type 决定 */
   graphRoot: string;
+  /** 没写 type 时，是否按所在目录名推断类型 */
+  inferTypeFromFolder: boolean;
+  /** 目录名 → 类型的推断规则 */
+  folderTypeRules: FolderTypeRule[];
   defaultLayout: "cose" | "concentric" | "breadthfirst" | "grid";
   /** 节点默认是否显示别名 */
   showAlias: boolean;
@@ -239,6 +258,8 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   includeBodyLinks: true,
   autoReverse: true,
   graphRoot: "",
+  inferTypeFromFolder: true,
+  folderTypeRules: DEFAULT_FOLDER_RULES.map((rule) => ({ ...rule, keywords: [...rule.keywords] })),
   defaultLayout: "cose",
   showAlias: false,
   showIsolated: true,
@@ -292,6 +313,14 @@ export function migrateSettings(
     location: raw.locationFolder as string | undefined,
     event: raw.eventFolder as string | undefined,
   };
+
+  if (typeof next.inferTypeFromFolder !== "boolean") next.inferTypeFromFolder = true;
+  if (!Array.isArray(next.folderTypeRules) || !next.folderTypeRules.length) {
+    next.folderTypeRules = DEFAULT_FOLDER_RULES.map((rule) => ({
+      ...rule,
+      keywords: [...rule.keywords],
+    }));
+  }
 
   next.nodeTypes = next.nodeTypes.map((t) => ({
     ...t,

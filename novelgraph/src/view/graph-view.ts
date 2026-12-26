@@ -616,7 +616,9 @@ export class NovelGraphView extends ItemView {
     const title = el.createDiv({ cls: "novelgraph-detail-title" });
     title.createSpan({ text: node.name, cls: "novelgraph-detail-name" });
     title.createSpan({
-      text: nodeTypeLabel(this.plugin.settings.nodeTypes, node.type),
+      text:
+        nodeTypeLabel(this.plugin.settings.nodeTypes, node.type) +
+        (node.inferredType ? " · 按文件夹推断" : ""),
       cls: "novelgraph-badge",
     });
 

@@ -20,6 +20,7 @@ import {
 import { NewTypeModal } from "./new-type-modal";
 import { NewRelationModal } from "./new-relation-modal";
 import { FolderSuggestModal } from "./folder-suggest";
+import { FillTypesModal } from "./fill-types-modal";
 
 export class NovelGraphSettingTab extends PluginSettingTab {
   plugin: NovelGraphPlugin;
@@ -63,6 +64,7 @@ export class NovelGraphSettingTab extends PluginSettingTab {
 
     folderSetting("导出目录", "JSON 导出的目标文件夹", "exportFolder");
 
+    this.renderFolderInference(containerEl);
     this.renderNodeTypes(containerEl);
     this.renderRelationTypes(containerEl);
 
@@ -230,6 +232,91 @@ relations:
         button.setButtonText("立即刷新").onClick(async () => {
           await this.plugin.refreshViews();
           this.display();
+        })
+      );
+  }
+
+  /** 目录推断：没写 type 的笔记按文件夹名归类 */
+  private renderFolderInference(containerEl: HTMLElement): void {
+    containerEl.createEl("h3", { text: "类型识别" });
+    containerEl.createEl("p", {
+      text:
+        "笔记写了 frontmatter.type 就按它归类；没写时按所在文件夹名推断（见下表）。" +
+        "两条都不满足的笔记不进入图谱。",
+      cls: "setting-item-description",
+    });
+
+    new Setting(containerEl)
+      .setName("按文件夹名推断类型")
+      .setDesc("例如文件夹叫「人物」或「角色」，里面的笔记自动算人物，不用逐个写 type。")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.inferTypeFromFolder).onChange(async (value) => {
+          this.plugin.settings.inferTypeFromFolder = value;
+          await this.plugin.saveSettings();
+          await this.plugin.refreshViews();
+          this.display();
+        })
+      );
+
+    const box = containerEl.createDiv({ cls: "novelgraph-rules" });
+    const types = this.plugin.settings.nodeTypes;
+
+    this.plugin.settings.folderTypeRules.forEach((rule, index) => {
+      new Setting(box)
+        .addDropdown((dropdown) => {
+          types.forEach((type) => dropdown.addOption(type.id, type.label));
+          if (!types.some((type) => type.id === rule.type)) {
+            dropdown.addOption(rule.type, `${rule.type}（未注册）`);
+          }
+          dropdown.setValue(rule.type).onChange(async (value) => {
+            rule.type = value;
+            await this.plugin.saveSettings();
+            await this.plugin.refreshViews();
+          });
+        })
+        .addText((text) =>
+          text
+            .setPlaceholder("关键词，逗号分隔：人物,角色,character")
+            .setValue(rule.keywords.join(","))
+            .onChange(async (value) => {
+              rule.keywords = value
+                .split(/[,，、\s]+/)
+                .map((item) => item.trim())
+                .filter(Boolean);
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+            })
+        )
+        .addExtraButton((button) =>
+          button
+            .setIcon("trash")
+            .setTooltip("删除这条规则")
+            .onClick(async () => {
+              this.plugin.settings.folderTypeRules.splice(index, 1);
+              await this.plugin.saveSettings();
+              await this.plugin.refreshViews();
+              this.display();
+            })
+        );
+    });
+
+    new Setting(box).addButton((button) =>
+      button.setButtonText("+ 添加规则").onClick(async () => {
+        this.plugin.settings.folderTypeRules.push({
+          type: types[0]?.id ?? "character",
+          keywords: [],
+        });
+        await this.plugin.saveSettings();
+        this.display();
+      })
+    );
+
+    new Setting(containerEl)
+      .setName("把推断结果写进笔记")
+      .setDesc("一次把认定结果写进 frontmatter.type，之后就算文件挪位置也不会认错。写前会列出清单让你确认。")
+      .addButton((button) =>
+        button.setButtonText("批量补写 type").onClick(() => {
+          new FillTypesModal(this.app, this.plugin).open();
         })
       );
   }

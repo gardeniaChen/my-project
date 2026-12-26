@@ -10,7 +10,9 @@
  * 4. 目标不存在时给出 warning，且不产生边
  * 5. 简写 "[[目标]]:类型" 可用
  * 6. 别名与 # 标题的链接归一化
+ * 7. 扫描范围（根目录）与目录推断类型
  */
+import { inferTypeFromPath } from "../src/parser/node-parser";
 import { buildGraph } from "../src/graph/builder";
 import { normalizeRelations, parseLinkTarget } from "../src/parser/node-parser";
 import { DEFAULT_SETTINGS } from "../src/types";
@@ -80,6 +82,8 @@ const app = makeApp([
   { path: "小说/人物/孤儿.md", meta: { type: "character", name: "孤儿" }, links: ["林昭"] },
   { path: "小说/人物/路人.md", meta: { type: "character", name: "路人" } },
   { path: "小说/笔记/无关笔记.md", meta: {} },
+  // 没写 type，但所在文件夹叫「人物」，应被推断为 character
+  { path: "小说/人物/无类型甲.md", meta: { aliases: [] } },
   // 不在任何配置目录内，即便 type 是内置类型也不该进图
   { path: "散落/林玄副本.md", meta: { type: "character", name: "林玄副本" } },
 ]);
@@ -87,7 +91,7 @@ const app = makeApp([
 const data = buildGraph(app, { ...DEFAULT_SETTINGS, graphRoot: "小说" });
 
 console.log("\n[1] 节点收录");
-assert(data.nodes.length === 6, "只收录 6 个图谱节点，排除无关笔记");
+assert(data.nodes.length === 7, "收录 7 个节点：6 个写了 type + 1 个按文件夹推断");
 assert(
   data.nodes.some((node) => node.name === "无关笔记") === false,
   "无 type 且无 relations 的笔记不进入图谱"
@@ -124,6 +128,36 @@ assert(
   "目标缺失时不产生边"
 );
 
+console.log("\n[7] 目录推断类型");
+const guessed = data.nodes.find((node) => node.name === "无类型甲");
+assert(!!guessed && guessed.type === "character", "文件夹「人物」下的无 type 笔记被推断为人物");
+assert(!!guessed?.inferredType, "该节点标记为推断，详情面板可提示");
+assert(
+  data.nodes.every((node) => node.name === "无类型甲" || !node.inferredType),
+  "写了 type 的笔记不参与推断"
+);
+const noInfer = buildGraph(app, {
+  ...DEFAULT_SETTINGS,
+  graphRoot: "小说",
+  inferTypeFromFolder: false,
+});
+assert(
+  noInfer.nodes.every((node) => node.name !== "无类型甲"),
+  "关掉推断后该笔记不再是节点"
+);
+assert(
+  noInfer.nodes.length === 6,
+  "关掉推断后只剩写了 type 的 6 个节点"
+);
+assert(
+  inferTypeFromPath("小说/角色/主角", DEFAULT_SETTINGS.folderTypeRules) === "character",
+  "路径中任一段命中关键词即可推断"
+);
+assert(
+  inferTypeFromPath("小说/笔记/随手记", DEFAULT_SETTINGS.folderTypeRules) === null,
+  "没有关键词的目录推不出类型"
+);
+
 console.log("\n[6] 扫描范围口径");
 const vaultWide = buildGraph(app, { ...DEFAULT_SETTINGS });
 assert(
@@ -141,7 +175,7 @@ assert(
 );
 assert(
   data.nodes.every((node) => node.type !== ""),
-  "没有 frontmatter.type 的笔记不会变成节点"
+  "节点类型必定有值：要么来自 frontmatter，要么来自推断"
 );
 
 console.log("\n[5] 正文链接通道");

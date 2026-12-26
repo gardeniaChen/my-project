@@ -18,6 +18,7 @@ import { relationLabel } from "./relation-types";
 import { NovelGraphView } from "./view/graph-view";
 import { NovelGraphSettingTab } from "./ui/settings-tab";
 import { NewNodeModal } from "./ui/new-node-modal";
+import { FillTypesModal } from "./ui/fill-types-modal";
 
 /** 更新检查的仓库地址，与 manifest.authorUrl 保持一致 */
 const UPDATE_REPO = "gardeniaChen/my-project";
@@ -76,6 +77,12 @@ export default class NovelGraphPlugin extends Plugin {
       id: "new-graph-node",
       name: "新建节点（人物 / 势力 / 地点 / 事件）",
       callback: () => new NewNodeModal(this.app, this).open(),
+    });
+
+    this.addCommand({
+      id: "fill-node-types",
+      name: "批量补写节点类型（按文件夹推断）",
+      callback: () => new FillTypesModal(this.app, this).open(),
     });
 
     this.addCommand({
