@@ -19,6 +19,9 @@ import { NovelGraphView } from "./view/graph-view";
 import { NovelGraphSettingTab } from "./ui/settings-tab";
 import { NewNodeModal } from "./ui/new-node-modal";
 import { FillTypesModal } from "./ui/fill-types-modal";
+import { exportConfigText, mergeConfig } from "./io/config-io";
+import { JsonFileSuggest } from "./ui/json-file-suggest";
+import { MessageModal } from "./ui/text-prompt";
 
 /** 更新检查的仓库地址，与 manifest.authorUrl 保持一致 */
 const UPDATE_REPO = "gardeniaChen/my-project";
@@ -95,6 +98,18 @@ export default class NovelGraphPlugin extends Plugin {
       id: "export-relation-table",
       name: "导出关系表为 Markdown",
       callback: () => void this.exportRelationTable(),
+    });
+
+    this.addCommand({
+      id: "export-config",
+      name: "导出插件配置为 JSON",
+      callback: () => void this.exportConfig(),
+    });
+
+    this.addCommand({
+      id: "import-config",
+      name: "从 JSON 导入插件配置",
+      callback: () => new JsonFileSuggest(this.app, (file) => void this.importConfig(file)).open(),
     });
 
     this.addCommand({
@@ -221,6 +236,46 @@ export default class NovelGraphPlugin extends Plugin {
   }
 
   /** 导出可直接粘进设定集的 Markdown 关系表 */
+  /** 配置导出：类型、关系、力度、槽位等，换设备时导回去即可 */
+  async exportConfig(): Promise<void> {
+    const folder = normalizePath(this.settings.exportFolder || ".");
+    if (folder !== "." && !this.app.vault.getAbstractFileByPath(folder)) {
+      await this.app.vault.createFolder(folder).catch(() => undefined);
+    }
+    const path = normalizePath(folder === "." ? "novelgraph-config.json" : `${folder}/novelgraph-config.json`);
+    const text = exportConfigText(this.settings);
+    const existing = this.app.vault.getAbstractFileByPath(path);
+    if (existing instanceof TFile) {
+      await this.app.vault.modify(existing, text);
+    } else {
+      await this.app.vault.create(path, text);
+    }
+    new Notice(`配置已导出：${path}`);
+  }
+
+  /** 配置导入：同 id 覆盖、本机独有保留 */
+  async importConfig(file: TFile): Promise<void> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await this.app.vault.read(file));
+    } catch (err) {
+      new Notice(`读取失败：${(err as Error).message}`);
+      return;
+    }
+    let report: string[];
+    try {
+      const merged = mergeConfig(this.settings, parsed);
+      this.settings = migrateSettings(merged.settings, {});
+      report = merged.report;
+    } catch (err) {
+      new Notice(`导入失败：${(err as Error).message}`);
+      return;
+    }
+    await this.saveSettings();
+    await this.refreshViews();
+    new MessageModal(this.app, `已导入 ${file.path}`, report).open();
+  }
+
   async exportRelationTable(): Promise<void> {
     const data = this.getGraph();
     const nameById = new Map(data.nodes.map((node) => [node.id, node.name]));

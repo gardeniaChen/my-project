@@ -19,6 +19,8 @@ import { DEFAULT_SETTINGS, migrateSettings } from "../src/types";
 import { appendRelationsTx } from "../src/io/transaction";
 import { pickCollisionTarget } from "../src/graph/collision";
 import { updateFrontmatter } from "../src/io/props-writer";
+import { exportConfigText, mergeConfig, CONFIG_FORMAT } from "../src/io/config-io";
+import { renameNodeType } from "../src/io/type-rename";
 
 let failed = 0;
 
@@ -44,10 +46,15 @@ function makeApp(nodes: Array<{ path: string; meta: any; links?: string[] }>) {
   const store = new Map<string, string>();
   files.forEach((item) => {
     const relations = item.meta?.relations ?? [];
-    const yaml = relations.length
-      ? ["relations:", ...relations.map((rel: any) => `  - target: ${rel.target}\n    type: ${rel.type}`)].join("\n")
-      : "relations: []";
-    store.set(item.file.path, `---\n${yaml}\n---\n\n# ${item.file.basename}\n`);
+    const fm: string[] = [];
+    if (item.meta?.type) fm.push(`type: ${item.meta.type}`);
+    if (item.meta?.name) fm.push(`name: ${item.meta.name}`);
+    fm.push(
+      relations.length
+        ? ["relations:", ...relations.map((rel: any) => `  - target: ${rel.target}\n    type: ${rel.type}`)].join("\n")
+        : "relations: []"
+    );
+    store.set(item.file.path, `---\n${fm.join("\n")}\n---\n\n# ${item.file.basename}\n`);
   });
   const failOn = new Set<string>();
 
@@ -357,6 +364,67 @@ const quoted = updateFrontmatter("---\ntype: character\n---\n", {
 });
 assert(quoted.includes('  - "刘:皇叔"'), "含半角冒号的别名自动加引号");
 assert(quoted.includes("  - 普通别名"), "普通别名不加多余引号");
+
+console.log("\n[11] 配置导入导出");
+const baseSettings = migrateSettings({ ...DEFAULT_SETTINGS } as any, {} as any);
+const exported = exportConfigText(baseSettings);
+const parsed = JSON.parse(exported);
+assert(parsed._format === CONFIG_FORMAT, "导出带格式标记");
+assert(Array.isArray(parsed.nodeTypes) && parsed.nodeTypes.length > 0, "导出包含节点类型");
+assert(parsed.force && typeof parsed.force.edgeLength === "number", "导出包含力度参数");
+
+const current = migrateSettings({ ...DEFAULT_SETTINGS } as any, {} as any);
+current.nodeTypes.push({ id: "artifact", label: "法器", dirs: [], color: "#888888", shape: "round-rectangle", weight: 1, hidden: false, builtin: false } as any);
+const incoming = {
+  _format: CONFIG_FORMAT,
+  _version: 1,
+  nodeTypes: [
+    { id: "character", label: "角色", color: "#123456" },
+    { id: "sect", label: "门派", color: "#654321" },
+  ],
+  appendSlots: 99,
+  force: { gravity: 0.3, repulsion: 3, attraction: 2, edgeLength: 200, animate: false },
+  defaultLayout: "weird-layout",
+};
+const merged = mergeConfig(current, incoming);
+assert(merged.settings.nodeTypes.some((t) => t.id === "character" && t.color === "#123456"), "同 id 类型被覆盖");
+assert(merged.settings.nodeTypes.some((t) => t.id === "sect"), "新类型被追加");
+assert(merged.settings.nodeTypes.some((t) => t.id === "artifact"), "本机独有类型被保留");
+assert(merged.settings.appendSlots === 10, "槽位数被 clamp 到 10");
+assert(merged.settings.force.edgeLength === 200 && merged.settings.force.animate === false, "力度参数导入");
+assert(merged.settings.defaultLayout === current.defaultLayout, "不认识的布局被忽略");
+assert(merged.report.some((line) => line.includes("不认识")), "忽略项写进报告");
+let threw = false;
+try {
+  mergeConfig(current, { nodeTypes: [] });
+} catch {
+  threw = true;
+}
+assert(threw, "非 NovelGraph 配置被拒绝");
+
+console.log("\n[12] 类型改名迁移");
+const renameSettings = migrateSettings({ ...DEFAULT_SETTINGS } as any, {} as any);
+const renameStore = fixture.store as Map<string, string>;
+const charFiles = ["小说/人物/林昭.md", "小说/人物/孤儿.md"].filter((path) =>
+  (renameStore.get(path) ?? "").includes("type: character")
+);
+assert(charFiles.length >= 2, "前置：至少两篇笔记是 character 类型");
+const renamed = await renameNodeType(fixture.app as any, renameSettings, "character", "role");
+assert(renamed.changed >= 2, "整库改写命中预期文件数");
+assert((renameStore.get("小说/人物/林昭.md") as string).includes("type: role"), "frontmatter 里 type 已改成新 id");
+assert(!(renameStore.get("小说/人物/林昭.md") as string).includes("type: character"), "旧 type 不再出现");
+assert(renameSettings.nodeTypes.every((t) => t.id !== "character"), "配置里旧 id 已被替换");
+assert(renameSettings.nodeTypes.some((t) => t.id === "role"), "配置里出现新 id");
+const again = await renameNodeType(fixture.app as any, renameSettings, "role", "role");
+assert(again.changed === 0, "改成同一个 id 时不动任何文件");
+let dupThrew = false;
+const otherId = renameSettings.nodeTypes.find((t) => t.id !== "role")!.id;
+try {
+  await renameNodeType(fixture.app as any, renameSettings, "role", otherId);
+} catch {
+  dupThrew = true;
+}
+assert(dupThrew, "改到已存在的 id 被拒绝");
 
 console.log(`\n${failed === 0 ? "全部通过" : `${failed} 项失败`}\n`);
 process.exit(failed === 0 ? 0 : 1);

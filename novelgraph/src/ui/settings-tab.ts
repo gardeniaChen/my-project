@@ -18,6 +18,10 @@ import {
   RelationLineStyle,
 } from "../relation-types";
 import { NewTypeModal } from "./new-type-modal";
+import { exportConfigText, mergeConfig } from "../io/config-io";
+import { renameNodeType } from "../io/type-rename";
+import { MessageModal, TextPromptModal } from "./text-prompt";
+import { JsonFileSuggest } from "./json-file-suggest";
 import { NewRelationModal } from "./new-relation-modal";
 import { FolderSuggestModal } from "./folder-suggest";
 import { FillTypesModal } from "./fill-types-modal";
@@ -66,6 +70,7 @@ export class NovelGraphSettingTab extends PluginSettingTab {
 
     this.renderForce(containerEl);
     this.renderAppend(containerEl);
+    this.renderConfigIO(containerEl);
     this.renderFolderInference(containerEl);
     this.renderNodeTypes(containerEl);
     this.renderRelationTypes(containerEl);
@@ -306,6 +311,38 @@ relations:
       );
   }
 
+  /** 配置导入导出 */
+  private renderConfigIO(containerEl: HTMLElement): void {
+    containerEl.createEl("h3", { text: "配置导入导出" });
+    containerEl.createEl("p", {
+      text:
+        "把节点类型、关系类型、力度、槽位、推断规则等整套配置导出成一个 JSON。换设备、换仓库时导回去即可，不用重配。" +
+        "导入采用「同 id 覆盖、本机独有保留」，不会把本机新建的类型冲掉。",
+      cls: "setting-item-description",
+    });
+
+    new Setting(containerEl)
+      .setName("导出配置")
+      .setDesc("写到导出目录下的 novelgraph-config.json")
+      .addButton((button) =>
+        button.setButtonText("导出").onClick(async () => {
+          await this.plugin.exportConfig();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("导入配置")
+      .setDesc("选一个 novelgraph-config.json，导完会列出改了什么")
+      .addButton((button) =>
+        button.setButtonText("选择文件").onClick(() => {
+          new JsonFileSuggest(this.app, async (file) => {
+            await this.plugin.importConfig(file);
+            this.display();
+          }).open();
+        })
+      );
+  }
+
   /** 批量追加：槽位数与反向写入 */
   private renderAppend(containerEl: HTMLElement): void {
     containerEl.createEl("h3", { text: "批量追加" });
@@ -493,6 +530,37 @@ relations:
               await this.plugin.refreshViews();
             })
         );
+
+      setting.addExtraButton((button) =>
+        button
+          .setIcon("pencil")
+          .setTooltip("改 type id（会同步改写全库 frontmatter 里的 type）")
+          .onClick(() => {
+            new TextPromptModal(this.app, {
+              title: `改类型 id：${type.label}`,
+              desc:
+                `当前 id：${type.id}。改成新 id 后会扫描全库，把所有 frontmatter 里 type: ${type.id} 的笔记一并改写，` +
+                "写前留 .md.bak；关系类型不受影响。",
+              value: type.id,
+              ctaText: "改名并改写全库",
+              onSubmit: async (value) => {
+                const target = value.trim();
+                if (!target) throw new Error("新 id 不能为空");
+                if (target === type.id) return;
+                const result = await renameNodeType(this.app, this.plugin.settings, type.id, target);
+                await this.plugin.saveSettings();
+                await this.plugin.refreshViews();
+                this.display();
+                new MessageModal(this.app, "类型改写完成", [
+                  `已改写 ${result.changed} 篇笔记的 type：${type.id} → ${target}`,
+                  ...(result.failed.length
+                    ? [`失败 ${result.failed.length} 个：`, ...result.failed.slice(0, 10)]
+                    : ["没有失败项"]),
+                ]).open();
+              },
+            }).open();
+          })
+      );
 
       setting.addExtraButton((button) =>
         button
