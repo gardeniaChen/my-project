@@ -6,7 +6,7 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `type` | string | 建议 | `character` / `faction` / `location` / `event`，缺省按 `character` |
+| `type` | string | 建议 | 取值来自插件内「节点类型注册表」，内置 `character` / `faction` / `location` / `event`，可自定义扩展，缺省按 `character` |
 | `name` | string | 否 | 显示名，缺省用文件名 |
 | `aliases` | string[] | 否 | 别名，关系和搜索都能命中 |
 | `faction` | string | 否 | 所属势力，可写 `[[青云宗]]` |
@@ -219,3 +219,37 @@ relations:
 ```
 
 `reverse: true` 的边是插件补出来的，消费方可以自行决定是否渲染。
+
+## 11. 类型与关系注册表
+
+类型不是写死在代码里的常量，而是插件数据文件中的配置。Markdown 里只存 `type` / `relations[].type` 的字符串值，配置文件负责解释它。
+
+```ts
+interface NodeTypeDef {
+  id: string;            // 就是 Frontmatter 里 type 的值，创建后不可改
+  label: string;
+  dir: string;
+  color: string;
+  shape: "ellipse" | "round-rectangle" | "diamond" | "hexagon" | "octagon";
+  weight: number;        // 0~100，配合节点级覆盖值决定渲染层级
+  hidden: boolean;
+  builtin: boolean;
+}
+
+interface RelationTypeDef {
+  id: string;
+  label: string;
+  color: string;
+  lineStyle: "solid" | "dashed" | "dotted";
+  arrow: "target" | "source" | "both" | "none";
+  inverseOf?: string;    // 反向关系 id；未配置则不做反向补全
+  hidden: boolean;
+  builtin: boolean;
+}
+```
+
+约定三条：
+
+1. `id` 是数据契约，改名等于换类型，必须走向导迁移，不能原地改
+2. 未在注册表中的 `type` 归入「未分类」并给校验提示，不静默丢弃
+3. 反向补全只在 `inverseOf` 成对存在时发生，因此自定义关系要成对注册（如 `师父` / `徒弟`）
