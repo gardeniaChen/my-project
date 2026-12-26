@@ -10,6 +10,11 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 04:02:15 +08:00 · 30061777
+- **提交**：docs(devlog): 补记 6 条遗漏改动并触发自动记录验证
+- **改动**：
+  - novelgraph/docs/DEVLOG.md（M）
+
 ## 2026-12-27 04:01:40 +08:00 · `59739190`
 - **提交**：refactor(devlog): 改为最小配置版，去除 concurrency 与 paths-ignore
 - **改动**：`.github/workflows/devlog.yml`
