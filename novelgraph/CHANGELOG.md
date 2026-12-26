@@ -15,8 +15,8 @@
 ### 文档
 
 - 新增 `docs/DEVLOG.md`：按时间戳逐条记改动，已按 git 历史回填 13 条
-- 新增 `.github/workflows/devlog.yml`：推送触及 `novelgraph/**` 时自动追加日志条目
-- `devlog` 的跳过判断从 job 级 `if` 改到脚本内部：job 级条件判假时 GitHub 会报 `No jobs were run`，整次运行无日志可查
+- 新增 `.github/workflows/devlog.yml`：推送触及 `novelgraph/**` 时自动追加日志条目，已跑通
+- `devlog` 的跳过判断从 job 级 `if` 改到脚本内部：job 级条件判假时 GitHub 会报 `没有运行任何作业`，整次运行无日志可查
 - 本地副本（README、CHANGELOG、`docs/UPDATE.md`）与远端对齐
 
 ## [0.2.0] - 2026-12-27
