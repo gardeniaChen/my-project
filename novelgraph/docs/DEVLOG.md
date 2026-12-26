@@ -10,6 +10,15 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 06:04:03 +08:00 · `f624dfd4`
+- **提交**：feat(novelgraph): 视图内设置浮层 + 面板内编辑关系写回（FR-12 出向）
+- **改动**：
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/src/io/node-writer.ts`（新增）
+  - `novelgraph/src/ui/relation-modal.ts`（新增）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 05:56:21 +08:00 · `13da2309`
 - **提交**：chore(release): 0.3.0 —— 类型注册表发版
 - **改动**：
