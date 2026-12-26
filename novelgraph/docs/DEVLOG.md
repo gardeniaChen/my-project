@@ -10,6 +10,24 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 06:42:07 +08:00 · `15b1f359`
+- **提交**：feat(novelgraph): 按文件夹名推断类型 + 批量补写 type
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/graph/builder.ts`（修改）
+  - `novelgraph/src/main.ts`（修改）
+  - `novelgraph/src/parser/node-parser.ts`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/fill-types-modal.ts`（新增）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 06:36:05 +08:00 · `2aa4ff6c`
 - **提交**：feat(novelgraph)!: 扫描收敛为一个图谱根目录，类型只看 frontmatter
 - **改动**：
