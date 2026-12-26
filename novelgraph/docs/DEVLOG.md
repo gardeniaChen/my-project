@@ -10,6 +10,18 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 07:23:01 +08:00 · `34db8db1`
+- **提交**：feat(novelgraph): 实时物理仿真（d3-force），拖拽带弹簧牵引与回弹
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package-lock.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 07:10:11 +08:00 · `3a70375c`
 - **提交**：feat(novelgraph): 布局内核换成 fcose，观感对齐核心图谱
 - **改动**：
