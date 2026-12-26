@@ -10,6 +10,11 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 05:13:59 +08:00 · `eeae958b`
+- **提交**：docs(changelog): Unreleased 计划按 v0.3/v0.4/v0.5 分组重写
+- **改动**：
+  - `novelgraph/CHANGELOG.md`（修改）
+
 ## 2026-12-27 04:11:09 +08:00 · `f72a62d1`
 - **提交**：docs(novelgraph): 发布清单补 DEVLOG，PRD 里程碑与完成度对齐现状
 - **改动**：
