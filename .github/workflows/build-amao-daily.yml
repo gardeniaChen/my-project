@@ -1,0 +1,56 @@
+name: Build amao-daily APK
+
+# 只在 amao-daily/ 有改动时构建，不影响仓库内其他项目
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "amao-daily/**"
+      - ".github/workflows/build-amao-daily.yml"
+  pull_request:
+    paths:
+      - "amao-daily/**"
+      - ".github/workflows/build-amao-daily.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: amao-daily-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Sync shared data
+        working-directory: amao-daily
+        run: |
+          mkdir -p app/src/main/assets
+          cp shared-data/*.json app/src/main/assets/
+
+      - name: Build debug APK
+        working-directory: amao-daily
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amao-daily-debug-apk
+          path: amao-daily/app/build/outputs/apk/debug/app-debug.apk
