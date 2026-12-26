@@ -41,8 +41,10 @@ import {
   visibleNodeTypes,
 } from "../types";
 import { writeRelations } from "../io/node-writer";
+import { pickCollisionTarget } from "../graph/collision";
 import { appendRelationsTx, RelationPatch } from "../io/transaction";
 import { NodeSuggestModal } from "../ui/node-suggest";
+import { CollisionLinkModal } from "../ui/collision-link-modal";
 import { RelationEditModal } from "../ui/relation-modal";
 import {
   findRelationType,
@@ -66,6 +68,8 @@ export class NovelGraphView extends ItemView {
   /** 批量追加槽位：选中节点 id/名称，null 为未填 */
   private appendSlots: Array<{ id: string; name: string } | null> = [];
   private appendRelationType = "parent_of";
+  /** 拖拽碰撞命中的节点 id（FR-19） */
+  private collisionHitId: string | null = null;
   private simulation: Simulation<ForceNode, ForceLink> | null = null;
 
   private filterType = "all";
@@ -572,6 +576,7 @@ export class NovelGraphView extends ItemView {
           sizeW: size,
           sizeH: Math.round(size * ratio),
           degree: degreeOf.get(node.id) ?? 0,
+          weight: def?.weight ?? 1,
         },
         position: saved
           ? { x: saved.x, y: saved.y }
@@ -854,6 +859,15 @@ export class NovelGraphView extends ItemView {
     const clamp = (value: number, min: number, max: number) =>
       Math.min(Math.max(value, min), max);
 
+    // FR-18：权重不是视觉属性，而是中心引力场强度
+    const weightOf = (id: string): number => {
+      const el = cy.getElementById(id);
+      const raw = Number(el.data("weight") ?? 1);
+      return Math.min(Math.max(raw, 1), 5);
+    };
+    const gravityBase = clamp(force.gravity, 0, 1) * 0.12;
+    const chargeBase = 220 + (clamp(force.repulsion, 1, 5) - 1) * 520;
+
     const simulation = forceSimulation<ForceNode>(nodes)
       .force(
         "link",
@@ -866,12 +880,23 @@ export class NovelGraphView extends ItemView {
       .force(
         "charge",
         forceManyBody<ForceNode>().strength(
-          -(220 + (clamp(force.repulsion, 1, 5) - 1) * 520)
+          // 权重越高越"重"，排斥更强，自然占住中心
+          (node) => -chargeBase * (1 + (weightOf(node.id ?? "") - 1) * 0.28)
         )
       )
       .force("center", forceCenter(0, 0).strength(0.06))
-      .force("x", forceX<ForceNode>(0).strength(clamp(force.gravity, 0, 1) * 0.12))
-      .force("y", forceY<ForceNode>(0).strength(clamp(force.gravity, 0, 1) * 0.12))
+      .force(
+        "x",
+        forceX<ForceNode>(0).strength(
+          (node) => gravityBase + (weightOf(node.id ?? "") - 1) * 0.035
+        )
+      )
+      .force(
+        "y",
+        forceY<ForceNode>(0).strength(
+          (node) => gravityBase + (weightOf(node.id ?? "") - 1) * 0.035
+        )
+      )
       .force(
         "collide",
         forceCollide<ForceNode>().radius((node) => {
@@ -1003,6 +1028,54 @@ export class NovelGraphView extends ItemView {
     });
   }
 
+  /** 拖拽时高亮最近的可连节点 */
+  private updateCollisionHint(draggedId: string): void {
+    const cy = this.cy;
+    if (!cy) return;
+    if (!this.plugin.settings.collisionLink) {
+      this.clearCollisionHint();
+      return;
+    }
+
+    const source = cy.getElementById(draggedId);
+    if (source.empty()) return;
+    const position = source.position();
+    const radius = Number(source.data("sizeW") ?? 30) / 2;
+
+    const linked = new Set<string>([draggedId]);
+    source.connectedEdges().forEach((edge) => {
+      linked.add(edge.source().id() === draggedId ? edge.target().id() : edge.source().id());
+    });
+
+    const others: Array<{ id: string; x: number; y: number; radius: number }> = [];
+    cy.nodes().forEach((node) => {
+      if (node.id() === draggedId) return;
+      const pos = node.position();
+      others.push({
+        id: node.id(),
+        x: pos.x,
+        y: pos.y,
+        radius: Number(node.data("sizeW") ?? 30) / 2,
+      });
+    });
+
+    const hit = pickCollisionTarget({ id: draggedId, x: position.x, y: position.y, radius }, others, linked);
+    const next = hit?.id ?? null;
+    if (next === this.collisionHitId) return;
+    this.clearCollisionHint();
+    if (next) {
+      this.collisionHitId = next;
+      cy.getElementById(next).addClass("drop-target");
+    }
+  }
+
+  private clearCollisionHint(): void {
+    if (this.collisionHitId && this.cy) {
+      this.cy.getElementById(this.collisionHitId).removeClass("drop-target");
+    }
+    this.collisionHitId = null;
+  }
+
   private bindEvents(): void {
     if (!this.cy) return;
     const cy = this.cy;
@@ -1030,6 +1103,7 @@ export class NovelGraphView extends ItemView {
         node.fx = position.x;
         node.fy = position.y;
       }
+      this.updateCollisionHint(evt.target.id());
     });
 
     cy.on("free", "node", (evt) => {
@@ -1040,6 +1114,20 @@ export class NovelGraphView extends ItemView {
         node.fy = null;
       }
       this.simulation.alphaTarget(0);
+
+      const hitId = this.collisionHitId;
+      this.clearCollisionHint();
+      if (!hitId) return;
+      const selfNode = this.lastData?.nodes.find((item) => item.id === evt.target.id());
+      const otherNode = this.lastData?.nodes.find((item) => item.id === hitId);
+      if (!selfNode || !otherNode) return;
+      new CollisionLinkModal(
+        this.app,
+        this.plugin,
+        { id: selfNode.id, name: selfNode.name },
+        { id: otherNode.id, name: otherNode.name },
+        (relationType) => void this.writeAppend(selfNode, [{ id: otherNode.id, name: otherNode.name }], relationType)
+      ).open();
     });
 
     // hover：节点轻微放大、相连边提亮
@@ -1140,8 +1228,6 @@ export class NovelGraphView extends ItemView {
     await writeRelations(this.app, file, next);
     new Notice(notice);
     await this.refresh();
-    const fresh = this.lastData?.nodes.find((item) => item.id === node.id);
-    if (fresh) this.showDetail(fresh);
   }
 
   /** FR-20：N 个槽位一次把多个节点挂到当前节点下 */
@@ -1213,7 +1299,7 @@ export class NovelGraphView extends ItemView {
     commit.onclick = () => void this.runAppend(node, select.value, commit);
   }
 
-  /** 执行批量追加：环检测 → 事务写入 → 刷新 */
+  /** 执行批量追加：槽位态 + 按钮态 + 通用写入 */
   private async runAppend(
     node: NovelNode,
     relationType: string,
@@ -1221,11 +1307,34 @@ export class NovelGraphView extends ItemView {
   ): Promise<void> {
     const chosen = this.appendSlots.filter(Boolean) as Array<{ id: string; name: string }>;
     if (!chosen.length) return;
+    button.disabled = true;
+    button.setText("写入中…");
+    const done = await this.writeAppend(node, chosen, relationType);
+    button.disabled = false;
+    button.setText(`追加 ${chosen.length} 个节点`);
+    if (done) {
+      this.appendSlots = this.appendSlots.map(() => null);
+      this.showDetailCurrent(node.id);
+    }
+  }
+
+  private showDetailCurrent(id: string): void {
+    const fresh = this.lastData?.nodes.find((item) => item.id === id);
+    if (fresh) this.showDetail(fresh);
+  }
+
+  /** 环检测 → 事务写入 → 通知并刷新；返回是否写成功 */
+  private async writeAppend(
+    node: NovelNode,
+    chosen: Array<{ id: string; name: string }>,
+    relationType: string
+  ): Promise<boolean> {
+    if (!chosen.length) return false;
 
     const selfFile = this.app.vault.getAbstractFileByPath(node.path);
     if (!(selfFile instanceof TFile)) {
       new Notice("找不到当前笔记文件");
-      return;
+      return false;
     }
 
     // 环检测：被挂的节点若是当前节点的祖先，挂上去就成环
@@ -1249,11 +1358,8 @@ export class NovelGraphView extends ItemView {
     const cyclic = chosen.find((item) => ancestors.has(item.id));
     if (cyclic) {
       new Notice(`会成环：${cyclic.name} 是当前节点的祖先，不能挂到它下面`);
-      return;
+      return false;
     }
-
-    button.disabled = true;
-    button.setText("写入中…");
 
     const patches: RelationPatch[] = [
       {
@@ -1278,8 +1384,6 @@ export class NovelGraphView extends ItemView {
     }
 
     const result = await appendRelationsTx(this.app, patches);
-    button.disabled = false;
-    button.setText(`追加 ${chosen.length} 个节点`);
 
     if (!result.ok) {
       new Notice(
@@ -1287,22 +1391,20 @@ export class NovelGraphView extends ItemView {
           ? `写入失败，已回滚 ${result.rolledBack.length} 个文件：${result.error ?? ""}`
           : `写入失败，未改动任何文件：${result.error ?? ""}`
       );
-      return;
+      return false;
     }
 
     if (!result.added) {
       new Notice("这些关系已经存在，没有新增");
-      return;
+      return false;
     }
 
-    this.appendSlots = this.appendSlots.map(() => null);
     new Notice(
       `已写入 ${result.added} 条关系、${result.written.length} 个文件` +
         (result.skipped ? `（跳过 ${result.skipped} 条重复）` : "")
     );
     await this.refresh();
-    const fresh = this.lastData?.nodes.find((item) => item.id === node.id);
-    if (fresh) this.showDetail(fresh);
+    return true;
   }
 
   private showDetail(node: NovelNode): void {

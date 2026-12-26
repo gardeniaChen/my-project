@@ -15,8 +15,9 @@
 import { inferTypeFromPath } from "../src/parser/node-parser";
 import { buildGraph } from "../src/graph/builder";
 import { normalizeRelations, parseLinkTarget } from "../src/parser/node-parser";
-import { DEFAULT_SETTINGS } from "../src/types";
+import { DEFAULT_SETTINGS, migrateSettings } from "../src/types";
 import { appendRelationsTx } from "../src/io/transaction";
+import { pickCollisionTarget } from "../src/graph/collision";
 
 let failed = 0;
 
@@ -285,6 +286,36 @@ const raceTx = await appendRelationsTx(raceAppReal as any, [
   { file: raceFile, add: [{ target: "[[路人]]", type: "parent_of" }] },
 ]);
 assert(raceTx.ok === false && (raceTx.error ?? "").includes("被改动"), "提交前检测到外部改动并中止");
+
+console.log("\n[9] 拖拽碰撞判定");
+const center = { id: "a", x: 0, y: 0, radius: 14 };
+assert(
+  pickCollisionTarget(center, [{ id: "b", x: 26, y: 0, radius: 14 }], ["a"])?.id === "b",
+  "表面间距 0 时命中"
+);
+assert(
+  pickCollisionTarget(center, [{ id: "b", x: 26 + 60, y: 0, radius: 14 }], ["a"]) === null,
+  "离得远不命中"
+);
+assert(
+  pickCollisionTarget(center, [{ id: "b", x: 26, y: 0, radius: 14 }], ["a", "b"]) === null,
+  "排除集里的节点不命中"
+);
+assert(
+  pickCollisionTarget(
+    center,
+    [
+      { id: "b", x: 26, y: 0, radius: 14 },
+      { id: "c", x: 24, y: 0, radius: 14 },
+    ],
+    ["a"]
+  )?.id === "c",
+  "多个候选时取表面间距最小的"
+);
+
+// 权重设置迁移
+const migrated = migrateSettings({ nodeTypes: [], relationTypes: [] } as any);
+assert(migrated.collisionLink === true, "旧配置迁移后碰撞建边默认开启");
 
 console.log(`\n${failed === 0 ? "全部通过" : `${failed} 项失败`}\n`);
 process.exit(failed === 0 ? 0 : 1);

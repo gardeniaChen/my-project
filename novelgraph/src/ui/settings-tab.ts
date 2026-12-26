@@ -332,6 +332,18 @@ relations:
       );
 
     new Setting(containerEl)
+      .setName("拖拽碰撞建边")
+      .setDesc(
+        "把两个节点拖到一起、松手时弹出关系选择，确认后直接写进笔记。已相连的节点不会触发，避免误加重复边。"
+      )
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.collisionLink).onChange(async (value) => {
+          this.plugin.settings.collisionLink = value;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
       .setName("同时写反向关系")
       .setDesc(
         "开启后，给 A 添加子节点 B 时，B 的笔记里也会写一条指向 A 的关系（成对写入，一起成功或一起回滚）。"
