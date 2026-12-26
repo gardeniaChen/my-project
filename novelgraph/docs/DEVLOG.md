@@ -1,0 +1,81 @@
+# 开发日志
+
+按改动逐条记录，最新的在最上面。这里记**过程**（什么时候改了什么、为什么改、怎么验的），
+`CHANGELOG.md` 只记**结果**（每个版本对外有什么变化），两者不重复。
+
+- 自动维护：`.github/workflows/devlog.yml` 在每次向 `main` 推送触及 `novelgraph/**` 的提交后追加一条。
+  提交信息里带 `[skip devlog]` 可跳过（workflow 自己写日志时就是这么标记的，避免无限触发）。
+- 手写条目也放在同一位置（下方标记之后），保持「最新在上」。
+- 时间统一北京时间（`+08:00`），取自 git 提交时间，不是文件写入时间。
+
+<!-- DEVLOG:INSERT -->
+
+## 2026-12-27 03:27:45 +08:00 · `d0876559`
+- **提交**：chore(novelgraph): 入库 package-lock.json，CI 改用 npm ci 可复现构建
+- **改动**：新增 `novelgraph/package-lock.json`（43 个包，lockfileVersion 3）；lock 内根版本同步 0.2.0
+- **原因**：`package.json` 里是 `^` 范围，没有 lockfile 时每次安装都重新解析，CI 与本地结果会漂移；入库后 `npm ci` 才真正生效
+- **验证**：`rm -rf node_modules && npm ci` → `npm run build`（main.js 480433 字节）→ `npm run test:smoke` 全过
+- **影响**：CI 从「回退 npm install」切到 lock 分支；lock 里 `resolved` 指向 npmmirror，runner 会跨境拉包
+
+## 2026-12-27 03:19:03 +08:00 · `a7c19ab7`
+- **提交**：docs(novelgraph): README 补充命令与发布说明，新增更新机制文档
+- **改动**：重写 `README.md`（命令表 6 条、自动构建说明、发版命令）；新增 `docs/UPDATE.md`
+- **原因**：热更新与分发路径（手动覆盖 / symlink + Hot Reload / BRAT / 进市场）之前只散在对话里
+- **影响**：`docs/` 从 4 篇增至 5 篇
+
+## 2026-12-27 03:18:40 +08:00 · `53ccfe19`
+- **提交**：release(novelgraph): 升版到 0.2.0 并整理更新日志
+- **改动**：`manifest.json`、`package.json`、`versions.json` 同步 0.2.0；`CHANGELOG.md` 合并 0.1.0 未发版内容，改写为 `[0.2.0] - 2026-12-27`
+- **原因**：两个新命令要发出去，而 0.1.0 从未单独发版，不必留空壳段落
+
+## 2026-12-27 03:17:54 +08:00 · `549609aa`
+- **提交**：feat(novelgraph): 新增更新检查与 Markdown 关系表导出
+- **改动**：`src/main.ts` 新增 `check-update` 与 `export-relation-table`，以及 `compareVersions`。前者用 `requestUrl` 读 `api.github.com/repos/gardeniaChen/my-project/releases`，过滤 draft/prerelease、去掉 `novelgraph-v` 前缀后做数值比较；后者导出五列 Markdown 表，备注里的 `|` 做转义
+- **设计取舍**：只在手动执行命令时联网，不在后台轮询
+
+## 2026-12-27 03:17:40 +08:00 · `88bdc180`
+- **提交**：ci(novelgraph): 构建增加产物自检与 lockfile 回退，发版支持双 tag 格式
+- **改动**：两个 workflow 重写 —— `concurrency` 取消旧跑、`timeout-minutes: 10`、有 lockfile 走 `npm ci` 否则 `npm install`、产物自检（三件套存在 / main.js ≥ 100000 字节 / manifest 为合法 JSON / `id` 必须等于 `novelgraph`）、构建摘要写 `$GITHUB_STEP_SUMMARY`；发版 tag 同时支持 `novelgraph-v*` 与 `[0-9]*.[0-9]*.[0-9]*`，并校验 tag 与 manifest 版本一致
+- **原因**：静态资源 404、bundle 被截断这类问题只有自检能挡住
+- **影响**：artifact 保留 30 天
+
+## 2026-12-27 03:03:23 +08:00 · `7301d176`
+- **提交**：ci(novelgraph): 新增云端构建与 tag 自动发版 workflow
+- **改动**：新增 `.github/workflows/build-novelgraph.yml`、`.github/workflows/release-novelgraph.yml`
+- **原因**：`main.js` 是构建产物不入库，需要云端把三件套编译出来挂到 Release
+
+## 2026-12-27 02:48:53 +08:00 · `aa042f0d`
+- **提交**：chore(my-project): 节点模板、冒烟测试与仓库级 GitHub 模板
+- **改动**：`templates/{character,faction,location,event}.md`；`scripts/mock-obsidian.js`、`scripts/smoke-test.ts`（esbuild 别名替换 `obsidian`，不启动 Obsidian 也能测解析与反向边）；仓库根 `.github/PULL_REQUEST_TEMPLATE.md`、`.github/ISSUE_TEMPLATE/{bug_report.yml,feature_request.yml}`
+
+## 2026-12-27 02:48:39 +08:00 · `3a472472`
+- **提交**：docs(novelgraph): 数据模型、关系字典、更新日志与贡献指南
+- **改动**：`docs/data-model.md`、`docs/relation-types.md`、`CHANGELOG.md`、`CONTRIBUTING.md`
+
+## 2026-12-27 02:48:19 +08:00 · `4536223f`
+- **提交**：docs(novelgraph): 产品需求文档与维护 SOP
+- **改动**：`docs/PRD.md`、`docs/SOP.md`
+
+## 2026-12-27 02:47:58 +08:00 · `d87400ac`
+- **提交**：feat(novelgraph): 图谱视图与样式
+- **改动**：`src/view/graph-view.ts`（独立 `ItemView`，Cytoscape 渲染、筛选、详情面板）、`styles.css`
+
+## 2026-12-27 02:47:38 +08:00 · `02320260`
+- **提交**：feat(novelgraph): 插件入口、设置面板与新建节点弹窗
+- **改动**：`src/main.ts`、`src/ui/new-node-modal.ts`、`src/ui/settings-tab.ts`
+
+## 2026-12-27 02:47:20 +08:00 · `577f9a8a`
+- **提交**：feat(novelgraph): 数据模型、关系字典、Frontmatter 解析与图谱构建
+- **改动**：`src/types.ts`、`src/relation-types.ts`、`src/parser/node-parser.ts`、`src/graph/builder.ts`
+- **要点**：关系目标支持 wikilink / 纯名称 / 相对路径 / 别名四种写法；按字典反向补全边并单独标记
+
+## 2026-12-27 02:47:02 +08:00 · `ac4c2d19`
+- **提交**：feat(novelgraph): 新增小说关系图谱应用的工程骨架与文档
+- **改动**：`manifest.json`、`package.json`、`tsconfig.json`、`esbuild.config.mjs`、`version-bump.mjs`、`versions.json`、`README.md`、`LICENSE`、`.gitignore`
+- **决策**：作为独立 app 放在 `my-project/novelgraph/`，与 `obsidian-baidu-sync/`、`smart-auto-scroll/` 并列；`main.js` 不入库
+
+---
+
+## 回填说明
+
+以上 13 条为 2026-12-27 首次建立本文件时按 git 提交历史回填，时间取自各提交的 committer date（UTC 换算为 `+08:00`），排列与正文一致：最新在上。此后的条目由 workflow 自动生成。
