@@ -10,6 +10,11 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 05:34:38 +08:00 · `0daa2078`
+- **提交**：docs(changelog): 记录五槽位、引力布局、裂变与事务
+- **改动**：
+  - `novelgraph/CHANGELOG.md`（修改）
+
 ## 2026-12-27 05:13:59 +08:00 · `eeae958b`
 - **提交**：docs(changelog): Unreleased 计划按 v0.3/v0.4/v0.5 分组重写
 - **改动**：
