@@ -4,6 +4,7 @@ import {
   TFile,
   WorkspaceLeaf,
   normalizePath,
+  requestUrl,
 } from "obsidian";
 import {
   DEFAULT_SETTINGS,
@@ -12,9 +13,13 @@ import {
   VIEW_TYPE_NOVEL_GRAPH,
 } from "./types";
 import { buildGraph, summarizeGraph } from "./graph/builder";
+import { getRelationLabel } from "./relation-types";
 import { NovelGraphView } from "./view/graph-view";
 import { NovelGraphSettingTab } from "./ui/settings-tab";
 import { NewNodeModal } from "./ui/new-node-modal";
+
+/** 更新检查的仓库地址，与 manifest.authorUrl 保持一致 */
+const UPDATE_REPO = "gardeniaChen/my-project";
 
 interface LayoutPoint {
   x: number;
@@ -24,6 +29,20 @@ interface LayoutPoint {
 interface NovelGraphData {
   settings: NovelGraphSettings;
   layout: Record<string, LayoutPoint>;
+}
+
+/** 比较两个版本号，返回 1 表示 a 新、-1 表示 b 新、0 表示相等 */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split(".").map((x) => parseInt(x, 10) || 0);
+  const pb = b.split(".").map((x) => parseInt(x, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
 }
 
 export default class NovelGraphPlugin extends Plugin {
@@ -65,9 +84,21 @@ export default class NovelGraphPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "export-relation-table",
+      name: "导出关系表为 Markdown",
+      callback: () => void this.exportRelationTable(),
+    });
+
+    this.addCommand({
       id: "validate-graph",
       name: "校验关系数据",
       callback: () => this.reportIssues(),
+    });
+
+    this.addCommand({
+      id: "check-update",
+      name: "检查更新（需联网）",
+      callback: () => void this.checkForUpdate(),
     });
 
     this.addSettingTab(new NovelGraphSettingTab(this.app, this));
@@ -149,13 +180,46 @@ export default class NovelGraphPlugin extends Plugin {
       await this.app.vault.createFolder(folder).catch(() => undefined);
     }
 
-    const stamp = new Date()
-      .toISOString()
-      .slice(0, 19)
-      .replace(/[:T]/g, "-");
+    const stamp = this.timestamp();
     const path = normalizePath(`${folder}/novelgraph-${stamp}.json`);
     await this.app.vault.create(path, JSON.stringify(payload, null, 2));
     new Notice(`已导出：${path}`);
+  }
+
+  /** 导出可直接粘进设定集的 Markdown 关系表 */
+  async exportRelationTable(): Promise<void> {
+    const data = this.getGraph();
+    const nameById = new Map(data.nodes.map((node) => [node.id, node.name]));
+    const rows = data.edges
+      .filter((edge) => !edge.reverse)
+      .map((edge) => {
+        const from = nameById.get(edge.source) ?? edge.source;
+        const to = nameById.get(edge.target) ?? edge.target;
+        const time = [edge.from, edge.to].filter(Boolean).join(" → ") || "";
+        const note = (edge.note ?? "").replace(/\|/g, "\\|");
+        return `| ${from} | ${getRelationLabel(edge.type)} | ${to} | ${time} | ${note} |`;
+      });
+
+    const header = [
+      "# 人物关系表",
+      "",
+      `> 由 NovelGraph ${this.manifest.version} 于 ${new Date().toLocaleString()} 生成`,
+      `> 节点 ${data.nodes.length} 个，关系 ${rows.length} 条`,
+      "",
+      "| 发起 | 关系 | 对象 | 时间 | 备注 |",
+      "| --- | --- | --- | --- | --- |",
+    ];
+
+    const md = header.concat(rows).join("\n") + "\n";
+
+    const folder = normalizePath(this.settings.exportFolder || "小说/导出");
+    if (!this.app.vault.getAbstractFileByPath(folder)) {
+      await this.app.vault.createFolder(folder).catch(() => undefined);
+    }
+
+    const path = normalizePath(`${folder}/关系表-${this.timestamp()}.md`);
+    await this.app.vault.create(path, md);
+    new Notice(`已导出关系表：${path}`);
   }
 
   /** 在通知里汇总校验结果 */
@@ -179,6 +243,53 @@ export default class NovelGraphPlugin extends Plugin {
       8000
     );
     console.log("[NovelGraph] 校验结果", data.issues);
+  }
+
+  /**
+   * 检查更新：读取 GitHub Releases，对比本地 manifest.version。
+   * 只在用户主动执行命令时联网，不做后台轮询。
+   */
+  async checkForUpdate(): Promise<void> {
+    const current = this.manifest.version;
+
+    let releases: Array<{ tag_name?: string; html_url?: string; draft?: boolean; prerelease?: boolean }>;
+    try {
+      const res = await requestUrl({
+        url: `https://api.github.com/repos/${UPDATE_REPO}/releases`,
+        method: "GET",
+        headers: { Accept: "application/vnd.github+json" },
+        throw: false,
+      });
+
+      if (res.status !== 200) {
+        new Notice(`检查更新失败：HTTP ${res.status}。可以先看看仓库是否公开、是否有 Release。`);
+        return;
+      }
+      releases = res.json as typeof releases;
+    } catch (error) {
+      new Notice(`检查更新出错：${(error as Error).message}`);
+      return;
+    }
+
+    if (!Array.isArray(releases) || releases.length === 0) {
+      new Notice("仓库里还没有 Release，暂时无法检查更新。");
+      return;
+    }
+
+    const latest = releases.find((item) => !item.draft && !item.prerelease && item.tag_name);
+    if (!latest?.tag_name) {
+      new Notice("没有找到正式版本（全是 draft 或 prerelease）。");
+      return;
+    }
+
+    const remote = latest.tag_name.replace(/^novelgraph-v/i, "").replace(/^v/i, "");
+
+    if (compareVersions(remote, current) > 0) {
+      new Notice(`发现新版本 ${remote}（当前 ${current}）。\n已尝试打开下载页。`, 8000);
+      if (latest.html_url) window.open(latest.html_url);
+    } else {
+      new Notice(`已是最新版本：${current}`);
+    }
   }
 
   scheduleSaveLayout(): void {
@@ -210,5 +321,11 @@ export default class NovelGraphPlugin extends Plugin {
       layout: this.layout,
     };
     await this.saveData(payload);
+  }
+
+  private timestamp(): string {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   }
 }
