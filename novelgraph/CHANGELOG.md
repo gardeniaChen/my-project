@@ -12,6 +12,12 @@
 - 时间点过滤与关系快照
 - 多视图保存
 
+### 文档
+
+- 新增 `docs/DEVLOG.md`：按时间戳逐条记改动，已按 git 历史回填 13 条
+- 新增 `.github/workflows/devlog.yml`：推送触及 `novelgraph/**` 时自动追加日志条目
+- 本地副本（README、CHANGELOG、`docs/UPDATE.md`）与远端对齐
+
 ## [0.2.0] - 2026-12-27
 
 首次公开发布，合并了 0.1.0 未单独发版的全部内容。
