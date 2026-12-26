@@ -10,6 +10,12 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 05:40:39 +08:00 · `566e02e1`
+- **提交**：docs(novelgraph): CHANGELOG 与 PRD 同步 FR-16/FR-17 完成状态
+- **改动**：
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+
 ## 2026-12-27 05:40:18 +08:00 · `4e026a31`
 - **提交**：feat(novelgraph): 关系类型注册表与边样式（FR-17）
 - **改动**：
