@@ -260,7 +260,7 @@ export const DEFAULT_SETTINGS: NovelGraphSettings = {
   graphRoot: "",
   inferTypeFromFolder: true,
   folderTypeRules: DEFAULT_FOLDER_RULES.map((rule) => ({ ...rule, keywords: [...rule.keywords] })),
-  defaultLayout: "cose",
+  defaultLayout: "concentric",
   showAlias: false,
   showIsolated: true,
   exportFolder: "",

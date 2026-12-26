@@ -475,3 +475,12 @@ interface RelationTypeDef {
 - 导出 SVG / PNG 用于设定集
 - 导出游戏可用的 JSON（含势力、地点、事件）
 - 与 Dataview 互操作的关系表模板
+
+## 11. UI 视觉规范（v0.5.0）
+
+- 颜色一律读 Obsidian 主题变量（`--text-normal`、`--background-primary`、`--interactive-accent` 等），禁止硬编码浅色/深色，保证明暗主题都能读
+- 节点：类型色填充 + 背景色描边（形成留白圈）+ 柔和投影；标签 12px、带背景描边
+- 边：颜色/线型/箭头由关系注册表驱动，选中节点时高亮相连边、淡化其余
+- 默认布局 `concentric`：`concentric()` 取节点度数，关系多者居中
+- 图例固定左下角：类型色点 + 数量，点击等价于按该类型筛选
+- 容器宽度 < 720px 时进入窄布局：详情面板转为右下悬浮卡片（`ResizeObserver` 加 `is-narrow`）

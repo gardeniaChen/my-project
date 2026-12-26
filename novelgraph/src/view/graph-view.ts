@@ -5,6 +5,7 @@ import {
   GraphData,
   NovelNode,
   Relation,
+  findNodeType,
   nodeTypeColor,
   nodeTypeLabel,
   VIEW_TYPE_NOVEL_GRAPH,
@@ -26,6 +27,8 @@ export class NovelGraphView extends ItemView {
   private canvasEl: HTMLElement;
   private detailEl: HTMLElement;
   private statusEl: HTMLElement;
+  private resizeObserver: ResizeObserver | null = null;
+  private legendEl: HTMLElement;
 
   private filterType = "all";
   private filterRelation = "all";
@@ -136,12 +139,30 @@ export class NovelGraphView extends ItemView {
       cls: "novelgraph-hint",
     });
 
+    this.legendEl = body.createDiv({ cls: "novelgraph-legend" });
+
     this.statusEl = root.createDiv({ cls: "novelgraph-status" });
+
+    this.watchWidth(root);
 
     await this.refresh();
   }
 
+  /** 分屏或竖屏时给视图加 is-narrow，详情面板改为悬浮卡片 */
+  private watchWidth(root: HTMLElement): void {
+    const apply = () => {
+      const narrow = root.clientWidth > 0 && root.clientWidth < 720;
+      root.toggleClass("is-narrow", narrow);
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(root);
+    this.resizeObserver = observer;
+  }
+
   async onClose(): Promise<void> {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.cy?.destroy();
     this.cy = null;
   }
@@ -150,6 +171,20 @@ export class NovelGraphView extends ItemView {
   async refresh(): Promise<void> {
     this.lastData = this.plugin.getGraph();
     this.render();
+  }
+
+  /** 从 Obsidian 主题里取实际颜色，Cytoscape 不支持 CSS 变量，只能读出来传进去 */
+  private themeColors() {
+    const styles = getComputedStyle(document.body);
+    const pick = (name: string, fallback: string) =>
+      (styles.getPropertyValue(name) || "").trim() || fallback;
+    return {
+      text: pick("--text-normal", "#dcddde"),
+      muted: pick("--text-muted", "#9aa0a6"),
+      faint: pick("--text-faint", "#7a7a7a"),
+      bg: pick("--background-primary", "#1e1e1e"),
+      accent: pick("--interactive-accent", "#7f6bd9"),
+    };
   }
 
   /** 打开插件设置页（App 类型未暴露 setting，运行时存在） */
@@ -453,6 +488,8 @@ export class NovelGraphView extends ItemView {
       });
     });
 
+    const theme = this.themeColors();
+
     this.cy = cytoscape({
       container: this.canvasEl,
       elements,
@@ -463,31 +500,54 @@ export class NovelGraphView extends ItemView {
           style: {
             "background-color": "data(color)",
             label: "data(label)",
-            color: "#e8e8e8",
-            "font-size": 11,
+            color: theme.text,
+            "font-size": 12,
+            "font-weight": 500,
             "text-valign": "bottom",
-            "text-margin-y": 4,
-            "text-outline-color": "#1b1b1b",
-            "text-outline-width": 2,
-            width: 26,
-            height: 26,
-            "border-width": 1,
-            "border-color": "#ffffff33",
+            "text-halign": "center",
+            "text-margin-y": 6,
+            "text-wrap": "wrap",
+            "text-max-width": 108,
+            "text-outline-color": theme.bg,
+            "text-outline-width": 3,
+            "text-outline-opacity": 0.9,
+            width: 30,
+            height: 30,
+            "border-width": 2,
+            "border-color": theme.bg,
+            "shadow-blur": 14,
+            "shadow-opacity": 0.22,
+            "shadow-offset-y": 2,
+            "shadow-color": "#000000",
+            "transition-property": "border-width, width, height, opacity",
+            "transition-duration": 120,
           },
         },
         {
           selector: "node:selected",
           style: {
             "border-width": 3,
-            "border-color": "#ffcc4d",
+            "border-color": theme.accent,
+            "shadow-opacity": 0.35,
+            "shadow-blur": 20,
+            width: 36,
+            height: 36,
           },
+        },
+        {
+          selector: "node.dimmed",
+          style: { opacity: 0.28 },
+        },
+        {
+          selector: "node.highlighted",
+          style: { "border-width": 3, "border-color": theme.accent },
         },
         // 非圆形类型按注册表配置渲染形状，内置与自定义类型走同一套规则
         ...visibleNodeTypes(this.plugin.settings.nodeTypes)
           .filter((t) => t.shape !== "ellipse")
           .map((t) => ({
             selector: `node[type = '${t.id}']`,
-            style: { shape: t.shape, width: 34, height: 28 },
+            style: { shape: t.shape, width: 38, height: 30 },
           })),
         {
           selector: "edge",
@@ -500,25 +560,40 @@ export class NovelGraphView extends ItemView {
             "target-arrow-shape": "data(targetArrow)",
             "source-arrow-shape": "data(sourceArrow)",
             "curve-style": "bezier",
-            "arrow-scale": 0.8,
-            opacity: 0.85,
+            "control-point-step-size": 40,
+            "arrow-scale": 0.85,
+            opacity: 0.95,
             label: "data(label)",
             "font-size": 9,
-            color: "#bdbdbd",
-            "text-outline-color": "#1b1b1b",
-            "text-outline-width": 2,
+            color: theme.muted,
+            "text-outline-color": theme.bg,
+            "text-outline-width": 3,
             "text-rotation": "autorotate",
+            "text-background-color": theme.bg,
+            "text-background-opacity": 0.85,
+            "text-background-padding": 2,
+            "text-background-shape": "roundrectangle",
           },
         },
         {
           selector: "edge[reverse = 'yes']",
-          style: { opacity: 0.35 },
+          style: { opacity: 0.4, "line-style": "dashed" },
+        },
+        {
+          selector: "edge.dimmed",
+          style: { opacity: 0.12 },
+        },
+        {
+          selector: "edge.highlighted",
+          style: { opacity: 1, "z-index": 3 },
         },
       ] as any,
       layout: this.buildLayoutOption(visibleNodes),
     });
 
     this.bindEvents();
+
+    this.renderLegend(visibleNodes);
 
     const stats = `${visibleNodes.length} 个节点 · ${edges.length} 条关系`;
     const issueText =
@@ -530,17 +605,102 @@ export class NovelGraphView extends ItemView {
     const allSaved =
       nodes.length > 0 && nodes.every((node) => !!this.plugin.layout[node.id]);
     if (allSaved && this.plugin.settings.persistLayout) {
-      return { name: "preset", fit: true, padding: 40 } as cytoscape.LayoutOptions;
+      return { name: "preset", fit: true, padding: 36 } as cytoscape.LayoutOptions;
     }
+
+    const name = this.plugin.settings.defaultLayout;
+    if (name === "concentric") {
+      return {
+        name: "concentric",
+        animate: false,
+        fit: true,
+        padding: 36,
+        minNodeSpacing: 34,
+        avoidOverlap: true,
+        equidistant: false,
+        startAngle: (3 / 2) * Math.PI,
+        clockwise: true,
+        // 关系越多越靠中心：这就是「主角在中间」的默认表现
+        concentric: (node: any) => node.degree(false) + 0.1,
+        levelWidth: (nodes: any) => Math.max(1, Math.round(Math.sqrt(nodes.length) / 2)),
+      } as unknown as cytoscape.LayoutOptions;
+    }
+
     return {
-      name: this.plugin.settings.defaultLayout,
+      name,
       animate: false,
       fit: true,
-      padding: 40,
-      // cose 布局参数
-      idealEdgeLength: 120,
-      nodeRepulsion: 8000,
+      padding: 36,
+      idealEdgeLength: 110,
+      nodeRepulsion: 9000,
+      gravity: 0.3,
     } as cytoscape.LayoutOptions;
+  }
+
+  /** 左下角图例：类型色点 + 数量，点一下只看这一类 */
+  private renderLegend(nodes: NovelNode[]): void {
+    const el = this.legendEl;
+    if (!el) return;
+    el.empty();
+    if (!nodes.length) return;
+
+    const counts = new Map<string, number>();
+    nodes.forEach((node) => counts.set(node.type, (counts.get(node.type) ?? 0) + 1));
+
+    const head = el.createDiv({ cls: "novelgraph-legend-head" });
+    head.createSpan({ text: "类型" });
+    const toggle = head.createEl("button", { cls: "novelgraph-icon-btn", attr: { "aria-label": "折叠图例" } });
+    setIcon(toggle, "minus");
+    toggle.onclick = () => el.toggleClass("is-collapsed", !el.hasClass("is-collapsed"));
+
+    counts.forEach((count, type) => {
+      const def = findNodeType(this.plugin.settings.nodeTypes, type);
+      const row = el.createDiv({ cls: "novelgraph-legend-row" });
+      if (this.filterType === type) row.addClass("is-active");
+      const dot = row.createSpan({ cls: "novelgraph-legend-dot" });
+      dot.style.background = def?.color ?? "#8a8a8a";
+      row.createSpan({ text: def?.label ?? type, cls: "novelgraph-legend-label" });
+      row.createSpan({ text: String(count), cls: "novelgraph-legend-count" });
+      row.onclick = () => {
+        this.filterType = this.filterType === type ? "all" : type;
+        const select = this.contentEl.querySelector<HTMLSelectElement>(
+          ".novelgraph-toolbar select"
+        );
+        if (select) select.value = this.filterType;
+        this.render();
+      };
+    });
+  }
+
+  /** 选中节点时把邻居提亮、其余淡化，避免满屏线条糊成一片 */
+  private focusNeighbors(id: string): void {
+    const cy = this.cy;
+    if (!cy) return;
+    const node = cy.getElementById(id);
+    if (!node || node.empty()) return;
+    const keep = new Set<string>([id]);
+    node.connectedEdges().forEach((edge) => {
+      const other = edge.source().id() === id ? edge.target() : edge.source();
+      keep.add(other.id());
+    });
+
+    cy.batch(() => {
+      cy.nodes().forEach((item) => {
+        item.toggleClass("dimmed", !keep.has(item.id()));
+      });
+      cy.edges().forEach((item) => {
+        const active = item.source().id() === id || item.target().id() === id;
+        item.toggleClass("highlighted", active);
+        item.toggleClass("dimmed", !active);
+      });
+    });
+  }
+
+  private clearFocusHighlight(): void {
+    this.cy?.batch(() => {
+      this.cy?.nodes().removeClass("dimmed");
+      this.cy?.edges().removeClass("dimmed").removeClass("highlighted");
+    });
   }
 
   private bindEvents(): void {
@@ -551,6 +711,11 @@ export class NovelGraphView extends ItemView {
       const id = evt.target.id() as string;
       const node = this.lastData?.nodes.find((item) => item.id === id);
       if (node) this.showDetail(node);
+      this.focusNeighbors(id);
+    });
+
+    cy.on("tap", (evt) => {
+      if (evt.target === cy) this.clearFocusHighlight();
     });
 
     // 双击节点：以它为中心
