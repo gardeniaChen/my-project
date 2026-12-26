@@ -2,6 +2,7 @@ name: Devlog
 
 # 每次向 main 推送触及 novelgraph/** 的提交，自动往 novelgraph/docs/DEVLOG.md 追加一条时间戳记录。
 # 防自触发：本文件不在触发路径里 + 自己提交时带 [skip devlog] + 同 sha 条目去重。
+# 也可在 Actions 页手动 Run workflow，验证链路是否通。
 
 on:
   push:
@@ -10,6 +11,7 @@ on:
       - "novelgraph/**"
     paths-ignore:
       - "novelgraph/docs/DEVLOG.md"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -21,7 +23,7 @@ concurrency:
 
 jobs:
   append:
-    if: ${{ !contains(github.event.head_commit.message, '[skip devlog]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip devlog]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
