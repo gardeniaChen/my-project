@@ -1,25 +1,17 @@
 name: Devlog
 
-# 每次向 main 推送触及 novelgraph/** 的提交，自动往 novelgraph/docs/DEVLOG.md 追加一条时间戳记录。
-# 防自触发：本文件不在触发路径里 + 提交信息带 [skip devlog] 时脚本自行退出 + 同 sha 条目去重。
-# 注意：跳过判断写在脚本里，不用 job 级 if —— job 级 if 判假时 GitHub 会报 "No jobs were run"，没有日志可查。
+# 最小配置版：只保留必要项，方便定位「没有运行任何作业」这类无日志故障。
+# 跳过逻辑全部在脚本里（[skip devlog] / 同 sha 去重），不用 job 级 if、不用 concurrency、不用 paths-ignore。
 
 on:
   push:
     branches: [main]
     paths:
       - "novelgraph/**"
-    paths-ignore:
-      - "novelgraph/docs/DEVLOG.md"
   workflow_dispatch:
 
 permissions:
   contents: write
-
-# 串行写日志，避免两次 push 并发修改同一个文件导致非快进
-concurrency:
-  group: devlog-main
-  cancel-in-progress: false
 
 jobs:
   append:
@@ -29,10 +21,8 @@ jobs:
     steps:
       - name: 环境信息
         run: |
-          echo "event=${GITHUB_EVENT_NAME}"
-          echo "actor=${GITHUB_ACTOR}"
-          echo "sha=${GITHUB_SHA}"
-          echo "ref=${GITHUB_REF}"
+          echo "event=${GITHUB_EVENT_NAME} actor=${GITHUB_ACTOR}"
+          echo "sha=${GITHUB_SHA} ref=${GITHUB_REF}"
 
       - name: 取出提交
         uses: actions/checkout@v4
@@ -40,20 +30,16 @@ jobs:
           fetch-depth: 2
 
       - name: 生成并插入条目
-        env:
-          SHA: ${{ github.sha }}
         run: |
-          set -euo pipefail
+          set -eu
           DEVLOG="novelgraph/docs/DEVLOG.md"
-          SHORT="${SHA:0:8}"
-          SUBJECT=$(git log -1 --format='%s' "$SHA")
+          SHORT=$(echo "$GITHUB_SHA" | cut -c1-8)
+          SUBJECT=$(git log -1 --format=%s)
+          echo "short=$SHORT"
           echo "subject=$SUBJECT"
 
           case "$SUBJECT" in
-            *"[skip devlog]"*)
-              echo "本次提交标记了 [skip devlog]，跳过"
-              exit 0
-              ;;
+            *"[skip devlog]"*) echo "标记了 [skip devlog]，跳过"; exit 0 ;;
           esac
 
           if [ ! -f "$DEVLOG" ]; then
@@ -61,25 +47,19 @@ jobs:
             exit 0
           fi
 
-          if grep -qF "· \`$SHORT\`" "$DEVLOG"; then
+          if grep -qF "$SHORT" "$DEVLOG"; then
             echo "已有 $SHORT 的条目，跳过"
             exit 0
           fi
 
-          TS=$(TZ=Asia/Shanghai git log -1 --date=format-local:'%Y-%m-%d %H:%M:%S +08:00' --format='%cd' "$SHA")
+          TS=$(TZ=Asia/Shanghai git log -1 --date=format-local:'%Y-%m-%d %H:%M:%S +08:00' --format=%cd)
 
           {
             echo ""
-            echo "## $TS · \`$SHORT\`"
+            echo "## $TS · $SHORT"
             echo "- **提交**：$SUBJECT"
             echo "- **改动**："
-            git show --name-status --format='' "$SHA" | awk -F'\t' '
-              NF >= 2 {
-                if ($1 ~ /^R/) printf "  - `%s` → `%s`（重命名）\n", $2, $3;
-                else if ($1 ~ /^A/) printf "  - `%s`（新增）\n", $2;
-                else if ($1 ~ /^D/) printf "  - `%s`（删除）\n", $2;
-                else printf "  - `%s`（修改）\n", $2;
-              }'
+            git show --name-status --format= | awk -F'\t' 'NF >= 2 { printf "  - %s（%s）\n", $2, $1 }'
           } > /tmp/entry.md
 
           echo "----- 待插入条目 -----"
@@ -99,7 +79,7 @@ jobs:
 
       - name: 提交回 main
         run: |
-          set -euo pipefail
+          set -eu
           if git diff --quiet -- novelgraph/docs/DEVLOG.md; then
             echo "日志无变化，跳过提交"
             exit 0
@@ -107,5 +87,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add novelgraph/docs/DEVLOG.md
-          git commit -m "docs(devlog): 记录 ${GITHUB_SHA:0:8} 的改动 [skip devlog]"
-          git push origin HEAD:main
+          git commit -m "docs(devlog): 记录 ${GITHUB_SHA} 的改动 [skip devlog]"
+          git push
