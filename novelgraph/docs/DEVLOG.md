@@ -10,6 +10,22 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 07:33:20 +08:00 · `66203c74`
+- **提交**：feat(novelgraph): 五槽位批量追加 + 多文件写入事务
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/io/transaction.ts`（新增）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/node-suggest.ts`（新增）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 07:23:01 +08:00 · `34db8db1`
 - **提交**：feat(novelgraph): 实时物理仿真（d3-force），拖拽带弹簧牵引与回弹
 - **改动**：
