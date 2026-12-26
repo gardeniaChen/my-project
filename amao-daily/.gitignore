@@ -12,5 +12,3 @@
 local.properties
 *.apk
 *.aab
-
-.kotlin/
