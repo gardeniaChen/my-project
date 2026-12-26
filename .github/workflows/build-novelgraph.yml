@@ -1,0 +1,48 @@
+name: NovelGraph Build
+
+# 只在 novelgraph/ 有改动时构建，不会因为改其他应用而白跑
+on:
+  push:
+    branches: [main]
+    paths:
+      - "novelgraph/**"
+      - ".github/workflows/build-novelgraph.yml"
+  pull_request:
+    paths:
+      - "novelgraph/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 安装依赖
+        working-directory: novelgraph
+        run: npm install --no-audit --no-fund
+
+      - name: 类型检查 + 构建
+        working-directory: novelgraph
+        run: npm run build
+
+      - name: 冒烟测试
+        working-directory: novelgraph
+        run: npm run test:smoke
+
+      - name: 上传插件三件套
+        uses: actions/upload-artifact@v4
+        with:
+          name: novelgraph-plugin
+          if-no-files-found: error
+          path: |
+            novelgraph/main.js
+            novelgraph/manifest.json
+            novelgraph/styles.css
