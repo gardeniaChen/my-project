@@ -4,6 +4,10 @@ name: NovelGraph Release
 #   1. 推送 tag（novelgraph-v0.2.0 或裸 0.2.0）
 #   2. 在 Actions 页手动 Run workflow：自动建 tag + 发 Release，无需本地 git
 #
+# 附件四个：
+#   main.js / manifest.json / styles.css  —— Obsidian 规范，BRAT 与社区市场逐个取
+#   novelgraph-<version>.zip              —— 手动安装用，解压即得 novelgraph/ 文件夹
+#
 # 幂等：目标 Release 已存在时只覆盖附件（--clobber），不会因重复点击失败。
 
 on:
@@ -99,12 +103,21 @@ jobs:
             echo "::warning title=CHANGELOG 未更新::novelgraph/CHANGELOG.md 里没有 ## [$VERSION]，发版说明只能自动生成"
           fi
 
+      - name: 打包 zip 安装包
+        run: |
+          set -eu
+          rm -rf pkg
+          mkdir -p pkg/novelgraph
+          cp novelgraph/main.js novelgraph/manifest.json novelgraph/styles.css pkg/novelgraph/
+          ( cd pkg && zip -qr "../novelgraph-$VERSION.zip" novelgraph )
+          ls -l "novelgraph-$VERSION.zip"
+
       - name: 发布（幂等）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
-          FILES="novelgraph/main.js novelgraph/manifest.json novelgraph/styles.css"
+          FILES="novelgraph/main.js novelgraph/manifest.json novelgraph/styles.css novelgraph-$VERSION.zip"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG 已存在，改为覆盖附件"
