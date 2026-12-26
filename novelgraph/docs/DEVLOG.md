@@ -10,6 +10,23 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 06:36:05 +08:00 · `2aa4ff6c`
+- **提交**：feat(novelgraph)!: 扫描收敛为一个图谱根目录，类型只看 frontmatter
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/graph/builder.ts`（修改）
+  - `novelgraph/src/parser/node-parser.ts`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/new-node-modal.ts`（修改）
+  - `novelgraph/src/ui/new-type-modal.ts`（修改）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 06:27:36 +08:00 · `4ed6b7f6`
 - **提交**：feat(novelgraph): 目录可点选 + 扫描诊断 + 口径收紧到目录
 - **改动**：
