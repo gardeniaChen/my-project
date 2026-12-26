@@ -42,6 +42,7 @@ import {
 } from "../types";
 import { writeRelations } from "../io/node-writer";
 import { pickCollisionTarget } from "../graph/collision";
+import { computeTreeLayout } from "../graph/tree-layout";
 import { appendRelationsTx, RelationPatch } from "../io/transaction";
 import { NodeSuggestModal } from "../ui/node-suggest";
 import { CollisionLinkModal } from "../ui/collision-link-modal";
@@ -1196,6 +1197,44 @@ export class NovelGraphView extends ItemView {
   }
 
   /** 打开关系编辑器：不传 index 为新增，传则为编辑该条 */
+  /** FR-22：以该节点为根，把子树铺成层叠结构并记住坐标 */
+  private layoutAsTree(rootId: string): void {
+    const cy = this.cy;
+    const data = this.lastData;
+    if (!cy || !data) return;
+
+    const points = computeTreeLayout(rootId, data.edges, {
+      levelGap: Math.max(90, Math.round(this.plugin.settings.force.edgeLength * 0.8)),
+      siblingGap: Math.max(90, Math.round(this.plugin.settings.force.edgeLength * 0.72)),
+    });
+    if (points.size < 2) {
+      new Notice("这个节点下面还没有子节点，先给它挂几个再展开");
+      return;
+    }
+
+    cy.batch(() => {
+      points.forEach((point, id) => {
+        const el = cy.getElementById(id);
+        if (el.empty()) return;
+        el.position({ x: point.x, y: point.y });
+        if (this.plugin.settings.persistLayout) {
+          this.plugin.layout[id] = { x: point.x, y: point.y };
+        }
+      });
+    });
+    this.plugin.scheduleSaveLayout();
+
+    // 树形是静态视图，先停下物理，否则下一 tick 就把它揉回去
+    this.simulation?.stop();
+    cy.animate(
+      { fit: { eles: cy.elements(), padding: 70 } },
+      { duration: 420, easing: "ease-out-cubic" }
+    );
+
+    const levels = Math.max(...Array.from(points.values()).map((point) => point.level)) + 1;
+    new Notice(`已铺开 ${points.size} 个节点、${levels} 层；拖动任意节点会重新启用物理`);
+  }
+
   /** FR-12：属性编辑，写回 frontmatter */
   private openPropsEditor(node: NovelNode): void {
     new NodePropsModal(this.app, this.plugin, node, async (patch) => {
@@ -1455,6 +1494,8 @@ export class NovelGraphView extends ItemView {
         this.app.workspace.getLeaf(true).openFile(file);
       }
     };
+    const treeBtn = actions.createEl("button", { text: "树形展开" });
+    treeBtn.onclick = () => this.layoutAsTree(node.id);
     const propsBtn = actions.createEl("button", { text: "编辑属性" });
     propsBtn.onclick = () => this.openPropsEditor(node);
     const focusBtn = actions.createEl("button", { text: "只看此人" });

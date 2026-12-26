@@ -21,6 +21,7 @@ import { pickCollisionTarget } from "../src/graph/collision";
 import { updateFrontmatter } from "../src/io/props-writer";
 import { exportConfigText, mergeConfig, CONFIG_FORMAT } from "../src/io/config-io";
 import { renameNodeType } from "../src/io/type-rename";
+import { computeTreeLayout } from "../src/graph/tree-layout";
 
 let failed = 0;
 
@@ -425,6 +426,35 @@ try {
   dupThrew = true;
 }
 assert(dupThrew, "改到已存在的 id 被拒绝");
+
+console.log("\n[13] 树形裂变布局");
+const treeEdges = [
+  // child_of 是「子 → 父」
+  { source: "b", target: "a", type: "child_of" },
+  { source: "c", target: "a", type: "child_of" },
+  { source: "d", target: "b", type: "child_of" },
+  { source: "e", target: "z", type: "child_of" }, // 与 a 无关的子树
+];
+const tree = computeTreeLayout("a", treeEdges, { levelGap: 100, siblingGap: 100 });
+assert(tree.size === 4, "只包含根所在子树（a/b/c/d）");
+assert(tree.get("a")!.y === 0, "根在第 0 层");
+assert(tree.get("b")!.y === 100 && tree.get("c")!.y === 100, "直接子节点同在第 1 层");
+assert(tree.get("d")!.y === 200 && tree.get("d")!.level === 2, "孙节点在第 2 层");
+assert(tree.get("a")!.x === 0, "根横向归零");
+const bx = tree.get("b")!.x;
+const cx = tree.get("c")!.x;
+assert(Math.abs(bx - cx) >= 100, "兄弟节点横向分开");
+assert(Math.abs(tree.get("a")!.x - (bx + cx) / 2) < 1e-6, "父节点居中于其子节点");
+assert(!tree.has("z"), "不相连的节点不参与铺开");
+
+const cyclic = computeTreeLayout("a", [
+  { source: "b", target: "a", type: "child_of" },
+  { source: "a", target: "b", type: "child_of" },
+]);
+assert(cyclic.size === 2, "成环时不重复展开、不死循环");
+
+const singleton = computeTreeLayout("solo", []);
+assert(singleton.size === 1 && singleton.get("solo")!.x === 0, "无子节点时只有自己");
 
 console.log(`\n${failed === 0 ? "全部通过" : `${failed} 项失败`}\n`);
 process.exit(failed === 0 ? 0 : 1);

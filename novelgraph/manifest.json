@@ -1,7 +1,7 @@
 {
   "id": "novelgraph",
   "name": "NovelGraph",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "minAppVersion": "1.4.0",
   "description": "本地优先的小说关系图谱：用 Frontmatter 管理人物、势力、地点与动态关系。",
   "author": "gardeniaChen",
