@@ -10,6 +10,18 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 06:54:55 +08:00 · `898c3452`
+- **提交**：feat(novelgraph): 界面重做（主题取色 / 选中聚焦 / 同心圆布局 / 图例 / 窄屏适配）
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 06:42:07 +08:00 · `15b1f359`
 - **提交**：feat(novelgraph): 按文件夹名推断类型 + 批量补写 type
 - **改动**：
