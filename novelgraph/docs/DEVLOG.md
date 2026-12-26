@@ -10,6 +10,19 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 07:00:44 +08:00 · `03dc1a85`
+- **提交**：feat(novelgraph): 力度面板 + 交互动效
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/docs/PRD.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/src/types.ts`（修改）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+  - `novelgraph/styles.css`（修改）
+
 ## 2026-12-27 06:54:55 +08:00 · `898c3452`
 - **提交**：feat(novelgraph): 界面重做（主题取色 / 选中聚焦 / 同心圆布局 / 图例 / 窄屏适配）
 - **改动**：
