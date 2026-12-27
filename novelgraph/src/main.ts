@@ -21,7 +21,8 @@ import { NewNodeModal } from "./ui/new-node-modal";
 import { FillTypesModal } from "./ui/fill-types-modal";
 import { exportConfigText, mergeConfig } from "./io/config-io";
 import { JsonFileSuggest } from "./ui/json-file-suggest";
-import { MessageModal } from "./ui/text-prompt";
+import { ConfirmModal, MessageModal } from "./ui/text-prompt";
+import { listBackupFiles } from "./io/backup-cleaner";
 
 /** 更新检查的仓库地址，与 manifest.authorUrl 保持一致 */
 const UPDATE_REPO = "gardeniaChen/my-project";
@@ -110,6 +111,12 @@ export default class NovelGraphPlugin extends Plugin {
       id: "import-config",
       name: "从 JSON 导入插件配置",
       callback: () => new JsonFileSuggest(this.app, (file) => void this.importConfig(file)).open(),
+    });
+
+    this.addCommand({
+      id: "cleanup-backups",
+      name: "清理插件留下的 .md.bak 备份",
+      callback: () => this.cleanupBackups(),
     });
 
     this.addCommand({
@@ -236,6 +243,42 @@ export default class NovelGraphPlugin extends Plugin {
   }
 
   /** 导出可直接粘进设定集的 Markdown 关系表 */
+  /** 0.12.1 之前每次写笔记前都会落一份 .md.bak，这里一次性收尾 */
+  cleanupBackups(): void {
+    const paths = listBackupFiles(this.app.vault.getFiles());
+    if (!paths.length) {
+      new Notice("没有找到 .md.bak 备份文件");
+      return;
+    }
+    new ConfirmModal(this.app, {
+      title: `发现 ${paths.length} 个 .bak 备份`,
+      desc:
+        "这是 0.9.0~0.12.0 写笔记前自动留下的备份，每个文件只保留最后一次写入前的版本，" +
+        "不参与图谱也不被 Obsidian 当笔记索引。删除不影响笔记本身。",
+      lines: [
+        ...paths.slice(0, 12),
+        ...(paths.length > 12 ? [`……另有 ${paths.length - 12} 个`] : []),
+      ],
+      confirmText: `删除 ${paths.length} 个`,
+      onConfirm: async () => {
+        let done = 0;
+        const failed: string[] = [];
+        for (const path of paths) {
+          try {
+            await this.app.vault.adapter.remove(path);
+            done += 1;
+          } catch (err) {
+            failed.push(`${path}：${(err as Error).message}`);
+          }
+        }
+        new MessageModal(this.app, "清理完成", [
+          `已删除 ${done} 个 .bak 文件`,
+          ...(failed.length ? [`失败 ${failed.length} 个：`, ...failed.slice(0, 10)] : []),
+        ]).open();
+      },
+    }).open();
+  }
+
   /** 配置导出：类型、关系、力度、槽位等，换设备时导回去即可 */
   async exportConfig(): Promise<void> {
     const folder = normalizePath(this.settings.exportFolder || ".");

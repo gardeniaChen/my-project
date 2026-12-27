@@ -540,7 +540,7 @@ relations:
               title: `改类型 id：${type.label}`,
               desc:
                 `当前 id：${type.id}。改成新 id 后会扫描全库，把所有 frontmatter 里 type: ${type.id} 的笔记一并改写，` +
-                "写前留 .md.bak；关系类型不受影响。",
+                "只动 frontmatter 里的 type，其余字节不动；关系类型不受影响。",
               value: type.id,
               ctaText: "改名并改写全库",
               onSubmit: async (value) => {

@@ -22,6 +22,7 @@ import { updateFrontmatter } from "../src/io/props-writer";
 import { exportConfigText, mergeConfig, CONFIG_FORMAT } from "../src/io/config-io";
 import { renameNodeType } from "../src/io/type-rename";
 import { computeTreeLayout } from "../src/graph/tree-layout";
+import { listBackupFiles } from "../src/io/backup-cleaner";
 
 let failed = 0;
 
@@ -249,10 +250,7 @@ const okTx = await appendRelationsTx(txApp, [
 assert(okTx.ok && okTx.written.length === 2, "两个文件一起写入成功");
 assert((txStore.get(fileA.path) as string).includes("[[孤儿]]"), "父文件写入 parent_of");
 assert((txStore.get(fileB.path) as string).includes("[[林昭]]"), "子文件写入 child_of");
-assert(
-  (txStore.get("小说/人物/林昭.md.bak") as string) === beforeA,
-  "写前留下 .md.bak 备份"
-);
+assert(txStore.get("小说/人物/林昭.md.bak") === undefined, "不再生成 .md.bak 冗余文件");
 
 const dupTx = await appendRelationsTx(txApp, [
   { file: fileA, add: [{ target: "[[孤儿]]", type: "parent_of" }] },
@@ -455,6 +453,18 @@ assert(cyclic.size === 2, "成环时不重复展开、不死循环");
 
 const singleton = computeTreeLayout("solo", []);
 assert(singleton.size === 1 && singleton.get("solo")!.x === 0, "无子节点时只有自己");
+
+console.log("\n[14] 备份文件清理");
+const backups = listBackupFiles([
+  { path: "小说/人物/林昭.md" },
+  { path: "小说/人物/林昭.md.bak" },
+  { path: "小说/事件/灭门.md.bak" },
+  { path: "小说/事件/灭门.md.bak.bak" },
+  { path: "附件/封面.png" },
+]);
+assert(backups.length === 3, "只挑出 .md.bak 与重复备份");
+assert(backups.every((path) => path.endsWith(".md.bak") || path.endsWith(".bak.bak")), "不误伤正常笔记与附件");
+assert(listBackupFiles([]).length === 0, "空库返回空列表");
 
 console.log(`\n${failed === 0 ? "全部通过" : `${failed} 项失败`}\n`);
 process.exit(failed === 0 ? 0 : 1);

@@ -8,7 +8,7 @@ import { replaceRelations } from "./node-writer";
  *
  * 一次追加可能同时改 2~6 个文件。这里做两阶段：
  *   prepare：算好每个文件的新全文，全部校验通过才继续
- *   commit ：逐文件先落 .md.bak，再写正文；任一失败按逆序回滚已写文件
+ *   commit ：逐文件写正文；任一失败按逆序回滚已写文件（用内存里的原文，不落 .bak）
  * 提交前再读一次原文，若期间被外部改动则中止，不覆盖别人刚改的内容。
  */
 
@@ -47,9 +47,7 @@ const sameRelation = (a: Relation, b: Relation): boolean => {
 export async function appendRelationsTx(
   app: App,
   patches: RelationPatch[],
-  options: { backup?: boolean } = {}
 ): Promise<TransactionResult> {
-  const backup = options.backup !== false;
 
   // 1. 按文件聚合，同一文件的多条增量合并，避免互相覆盖
   const grouped = new Map<string, { file: TFile; add: Relation[] }>();
@@ -132,14 +130,6 @@ export async function appendRelationsTx(
   const written: PreparedWrite[] = [];
   try {
     for (const item of prepared) {
-      if (backup) {
-        const bakPath = item.file.path.replace(/\.md$/, ".md.bak");
-        try {
-          await app.vault.adapter.write(bakPath, item.before);
-        } catch {
-          // 备份失败不阻塞主流程
-        }
-      }
       await app.vault.modify(item.file, item.after);
       written.push(item);
     }

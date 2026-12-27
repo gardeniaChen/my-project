@@ -105,6 +105,5 @@ export async function writeNodeProps(
   const before = await app.vault.read(file);
   const after = updateFrontmatter(before, patch);
   if (after === before) return;
-  await app.vault.adapter.write(`${file.path}.bak`, before);
   await app.vault.modify(file, after);
 }

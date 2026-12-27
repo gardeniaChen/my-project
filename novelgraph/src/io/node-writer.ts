@@ -85,7 +85,7 @@ export interface WriteRelationsResult {
 /**
  * 写回单个节点的 relations。
  * - 写前再读一次做并发校验，内容变了就中止
- * - 原文件内容先存一份 .md.bak
+ * - 安全网交给 Obsidian 的「文件恢复」核心插件，不再自建 .bak
  */
 export async function writeRelations(
   app: App,
@@ -103,13 +103,6 @@ export async function writeRelations(
     throw new Error("文件在编辑期间被外部修改，已中止写回");
   }
 
-  const bakPath = file.path.replace(/\.md$/, ".md.bak");
-  try {
-    await app.vault.adapter.write(bakPath, before);
-  } catch {
-    // .bak 失败不阻塞主写入
-  }
-
   await app.vault.modify(file, after);
-  return { before, after, bakPath };
+  return { before, after, bakPath: "" };
 }

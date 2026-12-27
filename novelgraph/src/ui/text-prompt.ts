@@ -72,3 +72,49 @@ export class MessageModal extends Modal {
     this.contentEl.empty();
   }
 }
+
+export interface ConfirmOptions {
+  title: string;
+  desc?: string;
+  /** 待处理对象预览 */
+  lines?: string[];
+  confirmText: string;
+  onConfirm: () => Promise<void> | void;
+}
+
+/** 二次确认弹窗（删除类操作用） */
+export class ConfirmModal extends Modal {
+  constructor(app: App, private opts: ConfirmOptions) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.createEl("h3", { text: this.opts.title });
+    if (this.opts.desc) {
+      contentEl.createEl("p", { text: this.opts.desc, cls: "setting-item-description" });
+    }
+    if (this.opts.lines?.length) {
+      const list = contentEl.createEl("ul");
+      this.opts.lines.forEach((line) => list.createEl("li", { text: line }));
+    }
+    const row = contentEl.createDiv({ cls: "novelgraph-modal-actions" });
+    const cancel = row.createEl("button", { text: "取消" });
+    cancel.onclick = () => this.close();
+    const ok = row.createEl("button", { cls: "mod-warning", text: this.opts.confirmText });
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try {
+        await this.opts.onConfirm();
+        this.close();
+      } catch (err) {
+        new Notice((err as Error).message);
+        ok.disabled = false;
+      }
+    };
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}

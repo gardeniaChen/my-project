@@ -9,7 +9,7 @@ export interface RenameResult {
 
 /**
  * 把某个 type 在整库 frontmatter 里改成新 id，并同步配置里的类型定义。
- * 只动 `type:` 一个键，其余字节不动；写前留 .bak。
+ * 只动 `type:` 一个键，其余字节不动。
  */
 export async function renameNodeType(
   app: App,
@@ -35,7 +35,6 @@ export async function renameNodeType(
       const before = await app.vault.read(file);
       const after = updateFrontmatter(before, { type: target });
       if (after === before) continue;
-      await app.vault.adapter.write(`${file.path}.bak`, before);
       await app.vault.modify(file, after);
       changed += 1;
     } catch (err) {
