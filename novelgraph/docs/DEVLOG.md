@@ -10,6 +10,16 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 08:00:50 +08:00 · `610cc323`
+- **提交**：feat(novelgraph): 画布长按就地新建节点 + 节点加子节点
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/src/ui/new-node-modal.ts`（修改）
+  - `novelgraph/src/view/graph-view.ts`（修改）
+
 ## 2026-12-27 07:49:02 +08:00 · `0bf197d7`
 - **提交**：feat(novelgraph): 树形裂变布局
 - **改动**：
