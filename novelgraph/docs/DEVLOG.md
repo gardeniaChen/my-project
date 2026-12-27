@@ -10,6 +10,23 @@
 
 <!-- DEVLOG:INSERT -->
 
+## 2026-12-27 08:19:45 +08:00 · `f7f33c83`
+- **提交**：fix(novelgraph): 不再生成 .md.bak，并提供清理命令
+- **改动**：
+  - `manifest.json`（修改）
+  - `novelgraph/CHANGELOG.md`（修改）
+  - `novelgraph/manifest.json`（修改）
+  - `novelgraph/package.json`（修改）
+  - `novelgraph/scripts/smoke-test.ts`（修改）
+  - `novelgraph/src/io/backup-cleaner.ts`（新增）
+  - `novelgraph/src/io/node-writer.ts`（修改）
+  - `novelgraph/src/io/props-writer.ts`（修改）
+  - `novelgraph/src/io/transaction.ts`（修改）
+  - `novelgraph/src/io/type-rename.ts`（修改）
+  - `novelgraph/src/main.ts`（修改）
+  - `novelgraph/src/ui/settings-tab.ts`（修改）
+  - `novelgraph/src/ui/text-prompt.ts`（修改）
+
 ## 2026-12-27 08:00:50 +08:00 · `610cc323`
 - **提交**：feat(novelgraph): 画布长按就地新建节点 + 节点加子节点
 - **改动**：
