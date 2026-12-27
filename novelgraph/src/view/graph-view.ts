@@ -47,6 +47,7 @@ import { appendRelationsTx, RelationPatch } from "../io/transaction";
 import { NodeSuggestModal } from "../ui/node-suggest";
 import { CollisionLinkModal } from "../ui/collision-link-modal";
 import { NodePropsModal } from "../ui/node-props-modal";
+import { NewNodeModal } from "../ui/new-node-modal";
 import { writeNodeProps } from "../io/props-writer";
 import { RelationEditModal } from "../ui/relation-modal";
 import {
@@ -162,6 +163,10 @@ export class NovelGraphView extends ItemView {
       this.showReverse = reverseCheck.checked;
       this.render();
     };
+
+    const addBtn = toolbar.createEl("button", { text: "＋ 新节点" });
+    addBtn.setAttribute("title", "新建一篇 md 作为节点；也可以长按画布空白处，直接落在那儿");
+    addBtn.onclick = () => this.openNewNode();
 
     const refreshBtn = toolbar.createEl("button", { text: "刷新" });
     refreshBtn.onclick = () => this.refresh();
@@ -541,6 +546,8 @@ export class NovelGraphView extends ItemView {
         text:
           "图谱只把写了 frontmatter.type 的笔记当作节点。先选一个图谱根目录（或留空扫全库），再点刷新。",
       });
+      const newBtn = tip.createEl("button", { text: "＋ 新建第一个节点" });
+      newBtn.onclick = () => this.openNewNode();
       const openBtn = tip.createEl("button", { text: "去设置扫描范围" });
       openBtn.onclick = () => this.openPluginSettings();
       this.statusEl.setText("");
@@ -1133,6 +1140,20 @@ export class NovelGraphView extends ItemView {
       ).open();
     });
 
+    // 长按（移动端为主）或双击空白：在按下的位置新建一篇 md
+    const openAt = (evt: any) => {
+      const position = evt?.position ? { x: evt.position.x, y: evt.position.y } : undefined;
+      this.openNewNode(position);
+    };
+    cy.on("taphold", (evt) => {
+      if (evt.target !== cy) return;
+      openAt(evt);
+    });
+    cy.on("dbltap", (evt) => {
+      if (evt.target !== cy) return;
+      openAt(evt);
+    });
+
     // hover：节点轻微放大、相连边提亮
     // 缩得太小时收起标签，观感接近核心图谱
     const applyZoomLabels = () => {
@@ -1197,6 +1218,44 @@ export class NovelGraphView extends ItemView {
   }
 
   /** 打开关系编辑器：不传 index 为新增，传则为编辑该条 */
+  /** 当前该往哪个目录写新笔记：扫描根 → 当前活动笔记所在目录 → 仓库根 */
+  private currentFolder(): string {
+    const root = (this.plugin.settings.graphRoot ?? "").trim();
+    if (root) return root;
+    const active = this.app.workspace.getActiveFile();
+    if (active?.parent?.path) return active.parent.path;
+    return "";
+  }
+
+  /** 新建节点：节点就是一篇 md，type 决定颜色，relations 决定连线 */
+  private openNewNode(
+    position?: { x: number; y: number },
+    parent?: { id: string; name: string }
+  ): void {
+    new NewNodeModal(this.app, this.plugin, {
+      folder: this.currentFolder(),
+      position,
+      parent,
+      openAfterCreate: false,
+      onCreated: (id) => {
+        const fresh = this.lastData?.nodes.find((item) => item.id === id);
+        if (fresh && this.filterType !== "all" && fresh.type !== this.filterType) {
+          this.filterType = "all";
+          this.render();
+          new Notice("新节点类型与当前筛选不同，已切回「全部类型」");
+        }
+        this.showDetailCurrent(id);
+        const el = this.cy?.getElementById(id);
+        if (this.cy && el && !el.empty()) {
+          this.cy.animate(
+            { center: { eles: el }, zoom: Math.max(this.cy.zoom(), 0.8) },
+            { duration: 380, easing: "ease-out-cubic" }
+          );
+        }
+      },
+    }).open();
+  }
+
   /** FR-22：以该节点为根，把子树铺成层叠结构并记住坐标 */
   private layoutAsTree(rootId: string): void {
     const cy = this.cy;
@@ -1494,6 +1553,9 @@ export class NovelGraphView extends ItemView {
         this.app.workspace.getLeaf(true).openFile(file);
       }
     };
+    const childBtn = actions.createEl("button", { text: "新建子节点" });
+    childBtn.onclick = () =>
+      this.openNewNode(undefined, { id: node.id, name: node.name });
     const treeBtn = actions.createEl("button", { text: "树形展开" });
     treeBtn.onclick = () => this.layoutAsTree(node.id);
     const propsBtn = actions.createEl("button", { text: "编辑属性" });
